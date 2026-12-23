@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { createSoldier } from './humanoid.js';
-import { collideCircle, groundHeightAt, hasLineOfSight } from './world.js';
+import { CFG } from './config.js?v=3';
+import { createSoldier } from './humanoid.js?v=3';
+import { collideCircle, groundHeightAt, hasLineOfSight } from './world.js?v=3';
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();

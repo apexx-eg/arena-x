@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { collideCircle, groundHeightAt, rayWorld } from './world.js';
+import { CFG } from './config.js?v=3';
+import { collideCircle, groundHeightAt, rayWorld } from './world.js?v=3';
 
 const _dir = new THREE.Vector3();
 const _right = new THREE.Vector3();

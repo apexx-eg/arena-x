@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { floorTextures, wallTextures, crateTextures, hazardTexture } from './textures.js';
+import { CFG } from './config.js?v=3';
+import { floorTextures, wallTextures, crateTextures, hazardTexture } from './textures.js?v=3';
 
 export const ARENA = 64;
 const HALF = ARENA / 2;

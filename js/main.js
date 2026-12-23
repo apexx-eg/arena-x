@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { buildWorld } from './world.js';
-import { blobShadowTexture, envTexture } from './textures.js';
-import { Effects } from './effects.js';
-import { Sfx } from './audio.js';
-import { Bots } from './bots.js';
-import { Player } from './player.js';
-import { Input } from './input.js';
-import { Hud } from './hud.js';
+import { CFG } from './config.js?v=3';
+import { buildWorld } from './world.js?v=3';
+import { blobShadowTexture, envTexture } from './textures.js?v=3';
+import { Effects } from './effects.js?v=3';
+import { Sfx } from './audio.js?v=3';
+import { Bots } from './bots.js?v=3';
+import { Player } from './player.js?v=3';
+import { Input } from './input.js?v=3';
+import { Hud } from './hud.js?v=3';
 
 const canvas = document.getElementById('gl');
 const isMobile = matchMedia('(pointer: coarse)').matches
