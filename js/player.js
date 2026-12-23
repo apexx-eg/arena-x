@@ -74,17 +74,17 @@ function makeViewGun() {
   const handR = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.09, 0.085), matSkin);
   handR.position.set(0, -0.13, -0.11);
   g.add(handR);
-  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 3, 8), matSkin);
-  armR.rotation.set(1.0, 0.1, 0.12);
-  armR.position.set(0.03, -0.23, 0.0);
+  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.16, 3, 8), matSkin);
+  armR.rotation.set(1.05, 0.1, 0.1);
+  armR.position.set(0.02, -0.2, -0.01);
   g.add(armR);
 
-  const handL = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.08, 0.1), matSkin);
-  handL.position.set(0, -0.055, 0.28);
+  const handL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.09), matSkin);
+  handL.position.set(0, -0.05, 0.27);
   g.add(handL);
-  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.22, 3, 8), matSkin);
-  armL.rotation.set(0.5, 0, -1.0);
-  armL.position.set(-0.14, -0.14, 0.28);
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.16, 3, 8), matSkin);
+  armL.rotation.set(0.72, 0.0, -0.95);
+  armL.position.set(-0.11, -0.15, 0.24);
   g.add(armL);
 
   const muzzle = new THREE.Object3D();

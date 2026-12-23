@@ -60,8 +60,10 @@ export class Input {
 
   _bindTouch() {
     const isCoarse = matchMedia('(pointer: coarse)').matches;
-    this.touchMode = isCoarse;
-    if (!isCoarse) return;
+    const hasTouch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+    const isSmall = Math.min(innerWidth, innerHeight) < 820;
+    this.touchMode = isCoarse || (hasTouch && isSmall);
+    if (!this.touchMode) return;
 
     const stickZone = document.getElementById('stickZone');
     const lookZone = document.getElementById('lookZone');

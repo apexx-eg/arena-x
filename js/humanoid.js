@@ -8,12 +8,12 @@ const CAP = (r, len, seg = 8) => new THREE.CapsuleGeometry(r, len, 4, seg);
 
 export function createSoldier(opts = {}) {
   const palette = opts.palette || {
-    armor: 0x2f3b49,
-    armorDark: 0x1d2530,
+    armor: 0x46596e,
+    armorDark: 0x2b3743,
     accent: 0xff7a24,
     visor: 0xff9a3c,
-    metal: 0x5a6a78,
-    cloth: 0x263340,
+    metal: 0x74879a,
+    cloth: 0x33465a,
   };
 
   const matArmor = new THREE.MeshStandardMaterial({ color: palette.armor, roughness: 0.62, metalness: 0.35, flatShading: false });

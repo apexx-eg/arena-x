@@ -198,6 +198,18 @@ function resumeGame() {
   if (!input.touchMode) input.requestLock();
 }
 
+// control hints match the device
+if (input.touchMode) {
+  const box = document.getElementById('ctlBox');
+  box.innerHTML = [
+    ['العصاية', 'حركة'], ['اسحب يمين', 'تصويب'],
+    ['الزرار الكبير', 'إطلاق'], ['تلقيم', 'تعبئة المخزن'],
+    ['نطة', 'قفز'],
+  ].map((a) => '<div><b>' + a[0] + '</b> ' + a[1] + '</div>').join('');
+  const h = document.querySelector('#startScreen .hint');
+  if (h) h.textContent = 'افتح الصوت من الزر اللي فوق. الأفضل بالعرض الأفقي.';
+}
+
 // ---------------------------------------------------------------- buttons
 document.getElementById('btnStart').addEventListener('click', () => {
   if (isMobile) {
