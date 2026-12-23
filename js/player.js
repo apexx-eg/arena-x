@@ -144,10 +144,10 @@ export class Player {
     const z = portrait ? -0.5 : -0.44;
     const vH = Math.tan((this.viewCam.fov * Math.PI) / 360) * Math.abs(z);
     const hH = vH * aspect;
-    const x = hH * (portrait ? 0.5 : 0.42);
-    const y = -vH * (portrait ? 0.4 : 0.42);
+    const x = hH * (portrait ? 0.46 : 0.4);
+    const y = -vH * (portrait ? 0.36 : 0.4);
     this.viewBase.set(x, y, z);
-    const s = (portrait ? 0.3 : 0.34) * (this.viewGunSpec ? this.viewGunSpec.scale || 1 : 1);
+    const s = (portrait ? 0.24 : 0.28) * (this.viewGunSpec ? this.viewGunSpec.scale || 1 : 1);
     if (this.viewGun) this.viewGun.scale.setScalar(s);
     this.viewPortrait = portrait;
   }
