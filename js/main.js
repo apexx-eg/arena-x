@@ -82,9 +82,22 @@ const el = {
 };
 
 // ---------------------------------------------------------------- helpers
+// the visible area, not the layout viewport: on phones the browser chrome
+// (address bar, home indicator) makes the two differ.
+function viewSize() {
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(vv ? vv.width : innerWidth));
+  const h = Math.max(1, Math.round(vv ? vv.height : innerHeight));
+  return { w, h };
+}
+
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const { w, h } = viewSize();
   renderer.setSize(w, h, false);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  canvas.style.left = '0px';
+  canvas.style.top = '0px';
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   player.viewCam.aspect = w / h;
@@ -92,7 +105,11 @@ function resize() {
   player.layoutViewmodel(w / h);
 }
 addEventListener('resize', resize);
-addEventListener('orientationchange', () => setTimeout(resize, 220));
+addEventListener('orientationchange', () => { resize(); setTimeout(resize, 120); setTimeout(resize, 420); });
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', resize);
+  visualViewport.addEventListener('scroll', resize);
+}
 
 function farSpawn() {
   const pts = world.spawnPoints;
@@ -214,13 +231,9 @@ if (input.touchMode) {
 
 // ---------------------------------------------------------------- buttons
 document.getElementById('btnStart').addEventListener('click', () => {
-  if (isMobile) {
-    const de = document.documentElement;
-    if (de.requestFullscreen) de.requestFullscreen().catch(() => {});
-    if (screen.orientation && screen.orientation.lock) {
-      screen.orientation.lock('landscape').catch(() => {});
-    }
-  }
+  // no fullscreen or orientation lock here: both change the viewport under the
+  // page and were leaving the canvas short of the screen edge on phones.
+  resize();
   startGame();
 });
 document.getElementById('btnResume').addEventListener('click', resumeGame);
