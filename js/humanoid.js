@@ -80,8 +80,8 @@ export function createSoldier(opts = {}) {
   hips.add(torso);
 
   // smooth chest: a scaled capsule, wider at the shoulders
-  const chest = new THREE.Mesh(cap(0.145, 0.28, 14), mArmor);
-  chest.scale.set(1.16, 1, 0.7);
+  const chest = new THREE.Mesh(cap(0.135, 0.3, 14), mArmor);
+  chest.scale.set(1.2, 1, 0.62);
   chest.position.y = 0.23;
   torso.add(chest);
 
@@ -92,9 +92,9 @@ export function createSoldier(opts = {}) {
   torso.add(abs);
 
   // chest rig plate (rounded, not a slab)
-  const plate = new THREE.Mesh(sph(0.14, 16, 12), mDark);
-  plate.scale.set(0.94, 0.78, 0.34);
-  plate.position.set(0, 0.27, 0.085);
+  const plate = new THREE.Mesh(sph(0.125, 16, 12), mDark);
+  plate.scale.set(1.0, 0.62, 0.22);
+  plate.position.set(0, 0.3, 0.09);
   torso.add(plate);
   const plateGlow = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.018, 0.02), mAccent);
   plateGlow.position.set(0, 0.33, 0.185);
@@ -132,9 +132,9 @@ export function createSoldier(opts = {}) {
 
   // shoulder armour: domes that sit over the joint
   for (const side of [-1, 1]) {
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mArmor);
-    pad.position.set(0.215 * side, 0.38, 0);
-    pad.scale.set(1.15, 0.95, 1.15);
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.098, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mArmor);
+    pad.position.set(0.21 * side, 0.37, 0);
+    pad.scale.set(1.05, 0.78, 1.05);
     torso.add(pad);
     const trim = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.012, 6, 16), mAccent);
     trim.position.set(0.215 * side, 0.36, 0);
