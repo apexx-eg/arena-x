@@ -1,13 +1,11 @@
 import * as THREE from 'three';
-import { CFG } from './config.js?v=4';
-import { floorTextures, wallTextures, crateTextures, hazardTexture } from './textures.js?v=4';
+import { surface, blobShadowTexture, envTexture } from './textures.js';
+import { MAPS, mapById } from './maps.js';
 
-export const ARENA = 64;
-const HALF = ARENA / 2;
-
-// ------------------------------------------------------------------
-// static box merging: one draw call per material, constant texel density
-// ------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Geometry helpers: everything static is merged per material so a map costs a
+// handful of draw calls.
+// ---------------------------------------------------------------------------
 function boxGeom(w, h, d, pos, tile) {
   const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
   const uv = g.attributes.uv;
@@ -18,6 +16,17 @@ function boxGeom(w, h, d, pos, tile) {
       const i = f * 6 + k;
       uv.setXY(i, uv.getX(i) * (su / tile), uv.getY(i) * (sv / tile));
     }
+  }
+  g.translate(pos[0], pos[1], pos[2]);
+  return g;
+}
+
+function cylGeom(rt, rb, h, seg, pos, tile) {
+  const g = new THREE.CylinderGeometry(rt, rb, h, seg, 1, false).toNonIndexed();
+  const uv = g.attributes.uv;
+  const circ = Math.PI * (rt + rb);
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * (circ / tile), uv.getY(i) * (h / tile));
   }
   g.translate(pos[0], pos[1], pos[2]);
   return g;
@@ -46,358 +55,347 @@ function mergeGeoms(list) {
   return out;
 }
 
-// banner texture with the arena mark
-function bannerTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 512;
-  const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, '#2a3b4d'); g.addColorStop(1, '#16202a');
-  x.fillStyle = g; x.fillRect(0, 0, 256, 512);
-  x.strokeStyle = 'rgba(255,154,60,.55)'; x.lineWidth = 6;
-  x.strokeRect(14, 14, 228, 484);
-  x.fillStyle = '#ffb066';
-  x.font = 'bold 104px Cairo, sans-serif';
-  x.textAlign = 'center';
-  x.fillText('AX', 128, 210);
-  x.fillStyle = 'rgba(220,235,245,.85)';
-  x.font = 'bold 34px Cairo, sans-serif';
-  x.fillText('ARENA', 128, 275);
-  x.font = 'bold 26px Cairo, sans-serif';
-  x.fillStyle = 'rgba(220,235,245,.45)';
-  x.fillText('SECTOR 7', 128, 320);
-  for (let i = 0; i < 6; i++) {
-    x.fillStyle = i % 2 ? 'rgba(255,154,60,.7)' : 'rgba(255,154,60,.25)';
-    x.fillRect(60, 360 + i * 20, 136, 8);
+// ---------------------------------------------------------------------------
+// Kit: the little vocabulary every map is written in.
+// ---------------------------------------------------------------------------
+export class Kit {
+  constructor(scene, theme) {
+    this.scene = scene;
+    this.theme = theme;
+    this.colliders = [];
+    this.buckets = new Map();
+    this.materials = new Map();
+    this.extras = [];
+    this.lights = [];
+    this.meshes = [];
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 
-// ------------------------------------------------------------------
-export function buildWorld(scene, renderer) {
-  const colliders = [];
-  const wallBoxes = [], metalBoxes = [], hazardBoxes = [], crateBoxes = [], glowBoxes = [];
+  material(name) {
+    if (this.materials.has(name)) return this.materials.get(name);
+    const spec = (this.theme.mats && this.theme.mats[name]) || { kind: 'concrete' };
+    const mat = surface(spec.kind || name, {
+      color: spec.color !== undefined ? spec.color : 0xffffff,
+      emissive: spec.emissive !== undefined ? spec.emissive : 0x000000,
+      emissiveIntensity: spec.emissiveIntensity || 0,
+      transparent: !!spec.transparent,
+      opacity: spec.opacity !== undefined ? spec.opacity : 1,
+    });
+    this.materials.set(name, mat);
+    return mat;
+  }
 
-  const add = (arr, x, y, z, w, h, d, solid = true, tile = 4) => {
-    arr.push(boxGeom(w, h, d, [x, y + h / 2, z], tile));
-    if (solid) {
-      colliders.push({
+  bucket(name) {
+    if (!this.buckets.has(name)) this.buckets.set(name, []);
+    return this.buckets.get(name);
+  }
+
+  // y is the base of the box
+  box(x, y, z, w, h, d, opt = {}) {
+    const matName = opt.mat || 'wall';
+    const tile = opt.tile || 4;
+    this.bucket(matName).push(boxGeom(w, h, d, [x, y + h / 2, z], tile));
+    if (opt.solid !== false) {
+      this.colliders.push({
         minX: x - w / 2, maxX: x + w / 2,
         minY: y, maxY: y + h,
         minZ: z - d / 2, maxZ: z + d / 2,
+        top: y + h,
       });
     }
-  };
-
-  // ---------------- floor ----------------
-  const floorTx = floorTextures();
-  const floorMat = new THREE.MeshStandardMaterial({
-    map: floorTx.map, normalMap: floorTx.normalMap,
-    normalScale: new THREE.Vector2(0.6, 0.6),
-    roughness: 0.9, metalness: 0.06, color: 0xcfc8bb,
-  });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA + 60, ARENA + 60), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  scene.add(floor);
-
-  // ---------------- perimeter walls ----------------
-  const wallTx = wallTextures();
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: wallTx.map, normalMap: wallTx.normalMap,
-    normalScale: new THREE.Vector2(0.8, 0.8),
-    roughness: 0.72, metalness: 0.32, color: 0xbfccd8,
-  });
-  const H = 9, T = 1.6;
-  add(wallBoxes, 0, 0, -HALF - T / 2, ARENA + T * 2, H, T, true, 8);
-  add(wallBoxes, 0, 0, HALF + T / 2, ARENA + T * 2, H, T, true, 8);
-  add(wallBoxes, -HALF - T / 2, 0, 0, T, H, ARENA + T * 2, true, 8);
-  add(wallBoxes, HALF + T / 2, 0, 0, T, H, ARENA + T * 2, true, 8);
-
-  // base skirt + buttresses give the walls scale
-  const skirt = 1.1;
-  for (const sgn of [-1, 1]) {
-    add(metalBoxes, 0, 0, sgn * (HALF - 0.12), ARENA, skirt, 0.35, false);
-    add(metalBoxes, sgn * (HALF - 0.12), 0, 0, 0.35, skirt, ARENA, false);
-  }
-  for (let i = -2; i <= 2; i++) {
-    const p = i * 12.8;
-    add(metalBoxes, p, 0, -HALF + 0.55, 1.1, 6.6, 0.9, false);
-    add(metalBoxes, p, 0, HALF - 0.55, 1.1, 6.6, 0.9, false);
-    add(metalBoxes, -HALF + 0.55, 0, p, 0.9, 6.6, 1.1, false);
-    add(metalBoxes, HALF - 0.55, 0, p, 0.9, 6.6, 1.1, false);
-  }
-  // wall light housings (emissive face), every 12.8m
-  for (let i = -2; i <= 2; i++) {
-    const p = i * 12.8 + 6.4;
-    add(metalBoxes, p, 4.7, -HALF + 0.35, 2.2, 0.42, 0.5, false);
-    add(glowBoxes, p, 4.78, -HALF + 0.62, 1.9, 0.26, 0.06, false, 1);
-    add(metalBoxes, p, 4.7, HALF - 0.35, 2.2, 0.42, 0.5, false);
-    add(glowBoxes, p, 4.78, HALF - 0.62, 1.9, 0.26, 0.06, false, 1);
-    add(metalBoxes, -HALF + 0.35, 4.7, p, 0.5, 0.42, 2.2, false);
-    add(glowBoxes, -HALF + 0.62, 4.78, p, 0.06, 0.26, 1.9, false, 1);
-    add(metalBoxes, HALF - 0.35, 4.7, p, 0.5, 0.42, 2.2, false);
-    add(glowBoxes, HALF - 0.62, 4.78, p, 0.06, 0.26, 1.9, false, 1);
+    return this;
   }
 
-  // ---------------- central platform ----------------
-  const P = 16, PH = 2.6;
-  add(wallBoxes, 0, 0, 0, P, PH, P);
-  add(metalBoxes, 0, PH, -P / 2 + 0.22, P, 0.2, 0.44, false);
-  add(metalBoxes, 0, PH, P / 2 - 0.22, P, 0.2, 0.44, false);
-  add(metalBoxes, -P / 2 + 0.22, PH, 0, 0.44, 0.2, P, false);
-  add(metalBoxes, P / 2 - 0.22, PH, 0, 0.44, 0.2, P, false);
-  // hazard band around the platform base
-  add(hazardBoxes, 0, 0, P / 2 + 0.02, P, 0.32, 0.06, false, 1.6);
-  add(hazardBoxes, 0, 0, -P / 2 - 0.02, P, 0.32, 0.06, false, 1.6);
-  add(hazardBoxes, P / 2 + 0.02, 0, 0, 0.06, 0.32, P, false, 1.6);
-  add(hazardBoxes, -P / 2 - 0.02, 0, 0, 0.06, 0.32, P, false, 1.6);
-
-  const stepH = 0.4, stepD = 1.0;
-  function stairs(cx, cz, dirX, dirZ, width, fromH, hazard = true) {
-    const steps = Math.round(fromH / stepH);
-    for (let i = 0; i < steps; i++) {
-      const h = fromH - i * stepH;
-      const off = (P / 2) + stepD * (i + 0.5);
-      const x = cx + dirX * off;
-      const z = cz + dirZ * off;
-      const w = dirX ? stepD : width;
-      const d = dirZ ? stepD : width;
-      add(wallBoxes, x, 0, z, w, h, d, true, 2.4);
-      if (hazard && i < 2) {
-        add(hazardBoxes, x + dirX * (stepD / 2 - 0.08), h - 0.05, z + dirZ * (stepD / 2 - 0.08),
-          dirX ? 0.18 : width, 0.08, dirZ ? 0.18 : width, false, 1.2);
-      }
+  cyl(x, y, z, rTop, rBot, h, opt = {}) {
+    const matName = opt.mat || 'metal';
+    const tile = opt.tile || 2;
+    this.bucket(matName).push(cylGeom(rTop, rBot, h, opt.seg || 10, [x, y + h / 2, z], tile));
+    if (opt.solid !== false) {
+      const r = Math.max(rTop, rBot);
+      this.colliders.push({ minX: x - r, maxX: x + r, minY: y, maxY: y + h, minZ: z - r, maxZ: z + r });
     }
-  }
-  stairs(0, 0, 0, 1, 7, PH);
-  stairs(0, 0, 0, -1, 7, PH);
-  stairs(0, 0, -1, 0, 5.5, PH);
-
-  // ---------------- west deck ----------------
-  const deckX = -23, deckZ = -4, deckW = 11, deckD = 22, deckH = 3.1;
-  add(wallBoxes, deckX, 0, deckZ, deckW, deckH, deckD, true, 5);
-  add(metalBoxes, deckX, deckH, deckZ - deckD / 2 + 0.2, deckW, 0.18, 0.4, false);
-  add(metalBoxes, deckX, deckH, deckZ + deckD / 2 - 0.2, deckW, 0.18, 0.4, false);
-  add(metalBoxes, deckX + deckW / 2 - 0.2, deckH, deckZ, 0.4, 0.18, deckD, false);
-  // railing posts along the deck edge
-  for (let i = -5; i <= 5; i++) {
-    add(metalBoxes, deckX + deckW / 2 - 0.25, deckH, deckZ + i * 2, 0.12, 1.0, 0.12, false);
-  }
-  add(metalBoxes, deckX + deckW / 2 - 0.25, deckH + 0.95, deckZ, 0.14, 0.12, deckD - 1.5, false);
-  // stairs up the south end of the deck
-  for (let i = 0; i < 8; i++) {
-    const h = deckH - i * 0.39;
-    add(wallBoxes, deckX + 2.2, 0, deckZ + deckD / 2 + 0.95 * (i + 0.5), 6.4, h, 0.95, true, 2.4);
-  }
-  // bridge from the platform to the deck
-  add(wallBoxes, -11.5, 0, 0, 7, PH + 0.5, 4.4, true, 4);
-  add(metalBoxes, -11.5, PH + 0.5, -2.1, 7, 0.95, 0.16, false);
-  add(metalBoxes, -11.5, PH + 0.5, 2.1, 7, 0.95, 0.16, false);
-
-  // ---------------- east block ----------------
-  add(wallBoxes, 19, 0, 6, 12, 1.6, 12, true, 5);
-  add(hazardBoxes, 19, 1.6, 12.05, 12, 0.1, 0.1, false, 1.4);
-  add(metalBoxes, 19, 1.6, 11.8, 12, 0.9, 0.14, false);
-  for (let i = 0; i < 4; i++) {
-    add(wallBoxes, 12.4, 0, 12.6 + 0.95 * (i + 0.5), 5.5, 1.6 - i * 0.4, 0.95, true, 2.4);
+    return this;
   }
 
-  // ---------------- mid cover walls ----------------
-  add(wallBoxes, -8, 0, 18, 9, 1.25, 1.1, true, 3);
-  add(wallBoxes, 9, 0, -18, 9, 1.25, 1.1, true, 3);
-  add(wallBoxes, 20, 0, -14, 1.1, 1.25, 10, true, 3);
-  add(wallBoxes, -20, 0, 16, 1.1, 1.25, 9, true, 3);
-  add(wallBoxes, -11, 0, 21, 8, 1.1, 1.0, true, 3);
-  add(wallBoxes, -2, 0, -22, 10, 1.1, 1.0, true, 3);
-
-  // ---------------- southern approach cover ----------------
-  add(wallBoxes, -6.5, 0, 24.5, 5.2, 1.15, 0.9, true, 3);
-  add(wallBoxes, 7.5, 0, 20.5, 4.4, 1.15, 0.9, true, 3);
-  add(wallBoxes, 15.5, 0, 25.5, 0.9, 1.15, 5.0, true, 3);
-  add(wallBoxes, -14, 0, 14.5, 0.9, 1.15, 6.0, true, 3);
-  add(wallBoxes, 4, 0, 10.5, 0.9, 1.15, 5.5, true, 3);
-  add(wallBoxes, -19, 0, 6, 6.0, 1.15, 0.9, true, 3);
-
-  // painted floor markings
-  add(hazardBoxes, 0, 0.01, 18, 5.0, 0.02, 1.1, false, 1.6);
-  add(hazardBoxes, -11, 0.01, 11, 4.0, 0.02, 1.0, false, 1.6);
-  add(hazardBoxes, 12, 0.01, 2, 1.0, 0.02, 4.0, false, 1.6);
-  add(hazardBoxes, -18, 0.01, -8, 1.0, 0.02, 4.5, false, 1.6);
-
-  // ---------------- pillars ----------------
-  const pillarPos = [[-14, 12], [14, -12], [-15, -14], [16, 16], [26, -24], [-26, 24]];
-  for (const [px, pz] of pillarPos) {
-    add(wallBoxes, px, 0, pz, 1.6, 7, 1.6, true, 3);
-    add(metalBoxes, px, 0, pz, 2.0, 0.55, 2.0, false);
-    add(metalBoxes, px, 6.4, pz, 2.0, 0.5, 2.0, false);
+  // flat quad on the floor (painted markings, grates, decals)
+  decal(x, z, w, d, opt = {}) {
+    const y = (opt.y || 0) + 0.012;
+    this.bucket(opt.mat || 'hazard').push(boxGeom(w, 0.02, d, [x, y, z], opt.tile || 2));
+    return this;
   }
 
-  // ---------------- crates & barrels ----------------
-  const crateTx = crateTextures();
-  const crateMat = new THREE.MeshStandardMaterial({
-    map: crateTx.map, normalMap: crateTx.normalMap,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-    roughness: 0.7, metalness: 0.22, color: 0xcbb894,
-  });
-  const crateSpots = [
-    [-7, 7], [-5.6, 8.4], [7, -7], [8.4, -5.8],
-    [-18, 20], [-16.6, 21.2], [21, 22], [22.4, 23.2],
-    [10, 16], [-10, -16], [26, -6], [27.4, -7.2],
-    [-26, 28], [6, 28], [-28, -26], [16, -26],
-    [-3, 30], [30, 2], [24, -20], [-24, -20],
-  ];
-  for (const [cx, cz] of crateSpots) {
-    const s = 1.8;
-    add(crateBoxes, cx, 0, cz, s, s, s, true, s);
-    if (Math.random() > 0.55) add(crateBoxes, cx + 0.12, s, cz - 0.08, s * 0.9, s * 0.9, s * 0.9, true, s);
-  }
-
-  // ---------------- barrels (rust accents) ----------------
-  const barrelGeoms = [];
-  const barrelSpots = [
-    [-6.2, 8.6], [-6.6, 9.9], [8.6, -6.4], [9.4, -7.2], [-17, 21.5], [-16.2, 22.8],
-    [22.5, 23.6], [23.4, 22.4], [-25.5, 27], [6.8, 27.5], [26.5, -7.5], [-27, -25],
-    [15.5, -25.5], [29, 3.5], [-4.5, 29.5], [11.5, 15.4],
-  ];
-  for (const [bx, bz] of barrelSpots) {
-    const g = new THREE.CylinderGeometry(0.36, 0.36, 1.05, 10, 1).toNonIndexed();
-    g.translate(bx, 0.525, bz);
-    barrelGeoms.push(g);
-    colliders.push({ minX: bx - 0.34, maxX: bx + 0.34, minY: 0, maxY: 1.05, minZ: bz - 0.34, maxZ: bz + 0.34 });
-  }
-
-  // ---------------- cargo containers (landmarks) ----------------
-  add(metalBoxes, -15, 0, 22.5, 6.4, 2.7, 2.6, true, 4);
-  add(hazardBoxes, -15, 2.7, 22.5, 6.4, 0.12, 0.12, false, 1.4);
-  add(metalBoxes, 21, 0, -20, 2.6, 2.7, 6.4, true, 4);
-  add(hazardBoxes, 21, 2.7, -20, 0.12, 0.12, 6.4, false, 1.4);
-
-  // ---------------- build merged meshes ----------------
-  const meshes = [];
-  const mk = (geoms, mat) => {
-    if (!geoms.length) return null;
-    const m = new THREE.Mesh(mergeGeoms(geoms), mat);
-    m.castShadow = true; m.receiveShadow = true;
-    scene.add(m); meshes.push(m);
+  plane(x, y, z, w, h, opt = {}) {
+    const g = new THREE.PlaneGeometry(w, h);
+    const m = new THREE.Mesh(g, opt.material || this.material(opt.mat || 'wall'));
+    m.position.set(x, y, z);
+    if (opt.ry) m.rotation.y = opt.ry;
+    if (opt.rx) m.rotation.x = opt.rx;
+    m.castShadow = false;
+    m.receiveShadow = false;
+    this.scene.add(m);
+    this.meshes.push(m);
     return m;
-  };
-  mk(wallBoxes, wallMat);
-  mk(metalBoxes, new THREE.MeshStandardMaterial({ color: 0x5d6d79, roughness: 0.42, metalness: 0.78 }));
-  mk(crateBoxes, crateMat);
-  mk(hazardBoxes, new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.68, metalness: 0.2, color: 0xffffff }));
-  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x9a5a34, roughness: 0.72, metalness: 0.45 });
-  const barrelMesh = new THREE.Mesh(mergeGeoms(barrelGeoms), barrelMat);
-  barrelMesh.castShadow = true; barrelMesh.receiveShadow = true;
-  scene.add(barrelMesh); meshes.push(barrelMesh);
-
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
-  const lamps = mk(glowBoxes, lampMat);
-
-  // cyan rim on the central platform (identity accent)
-  const rimMat = new THREE.MeshBasicMaterial({ color: 0x3fe0cf, toneMapped: false });
-  const rimGeoms = [
-    boxGeom(P + 0.2, 0.05, 0.12, [0, PH + 0.03, -P / 2 - 0.12], 1),
-    boxGeom(P + 0.2, 0.05, 0.12, [0, PH + 0.03, P / 2 + 0.12], 1),
-  ];
-  const rim = new THREE.Mesh(mergeGeoms(rimGeoms), rimMat);
-  scene.add(rim);
-
-  // banners on the walls
-  const bTex = bannerTexture();
-  const bMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide });
-  const bGeo = new THREE.PlaneGeometry(3.2, 6.4);
-  const bannerPos = [
-    [-12, -HALF + 0.75, 0], [12, -HALF + 0.75, 0],
-    [-12, HALF - 0.75, Math.PI], [12, HALF - 0.75, Math.PI],
-    [-HALF + 0.75, 0, Math.PI / 2], [HALF - 0.75, 0, -Math.PI / 2],
-  ];
-  for (const [x, z, ry] of bannerPos) {
-    const b = new THREE.Mesh(bGeo, bMat);
-    b.position.set(x, 4.2, z);
-    b.rotation.y = ry;
-    scene.add(b);
   }
 
-  // ---------------- sky ----------------
-  const skyGeo = new THREE.SphereGeometry(150, 24, 16);
-  const skyMat = new THREE.ShaderMaterial({
+  stairs(x, z, width, depth, height, dir = 's', opt = {}) {
+    const steps = Math.max(2, Math.round(height / 0.38));
+    const stepH = height / steps;
+    const stepD = depth / steps;
+    for (let i = 0; i < steps; i++) {
+      const h = height - i * stepH;
+      let px = x, pz = z, w = width, d = stepD;
+      const off = stepD * (i + 0.5);
+      if (dir === 's') { pz = z + off; w = width; d = stepD; }
+      if (dir === 'n') { pz = z - off; w = width; d = stepD; }
+      if (dir === 'e') { px = x + off; w = stepD; d = depth; }
+      if (dir === 'w') { px = x - off; w = stepD; d = depth; }
+      this.box(px, 0, pz, w, h, d, { mat: opt.mat || 'wall', tile: 2.4 });
+    }
+    return this;
+  }
+
+  // railing along a straight line, y = deck height
+  rail(x1, z1, x2, z2, y, opt = {}) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const steps = Math.max(2, Math.round(len / 2));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const px = x1 + (x2 - x1) * t;
+      const pz = z1 + (z2 - z1) * t;
+      this.box(px, y, pz, 0.1, 1.0, 0.1, { mat: opt.mat || 'metal', solid: false });
+    }
+    const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+    const horiz = Math.abs(x2 - x1) > Math.abs(z2 - z1);
+    this.box(cx, y + 0.94, cz, horiz ? len : 0.1, 0.1, horiz ? 0.1 : len, { mat: opt.mat || 'metal', solid: false });
+    this.box(cx, y + 0.5, cz, horiz ? len : 0.06, 0.06, horiz ? 0.06 : len, { mat: opt.mat || 'metal', solid: false });
+    return this;
+  }
+
+  light(color, intensity, pos, distance = 18) {
+    const l = new THREE.PointLight(color, intensity, distance, 2);
+    l.position.set(pos[0], pos[1], pos[2]);
+    this.scene.add(l);
+    this.lights.push(l);
+    return l;
+  }
+
+  addObject(obj) {
+    this.scene.add(obj);
+    this.meshes.push(obj);
+    return obj;
+  }
+
+  finish() {
+    for (const [name, geoms] of this.buckets) {
+      if (!geoms.length) continue;
+      const mesh = new THREE.Mesh(mergeGeoms(geoms), this.material(name));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      this.meshes.push(mesh);
+    }
+    this.buckets.clear();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// sky dome
+// ---------------------------------------------------------------------------
+function buildSky(kit, theme) {
+  const geo = new THREE.SphereGeometry(220, 24, 16);
+  const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
-      top: { value: new THREE.Color(0x0e2138) },
-      mid: { value: new THREE.Color(0x3f6c93) },
-      bot: { value: new THREE.Color(0xb08b62) },
+      top: { value: new THREE.Color(theme.sky[0]) },
+      mid: { value: new THREE.Color(theme.sky[1]) },
+      bot: { value: new THREE.Color(theme.sky[2]) },
+      sunDir: { value: new THREE.Vector3(...(theme.sunDir || [0.4, 0.6, 0.2])).normalize() },
+      glow: { value: new THREE.Color(theme.skyGlow || theme.sky[2]) },
+      glowAmt: { value: theme.glowAmt === undefined ? 0.35 : theme.glowAmt },
     },
-    vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `
-      uniform vec3 top, mid, bot; varying vec3 vP;
+      uniform vec3 top, mid, bot, glow; uniform vec3 sunDir; uniform float glowAmt;
+      varying vec3 vP;
       void main(){
-        float h = normalize(vP).y;
-        vec3 c = mix(bot, mid, smoothstep(-0.12, 0.22, h));
-        c = mix(c, top, smoothstep(0.14, 0.8, h));
+        vec3 d = normalize(vP);
+        float h = d.y;
+        vec3 c = mix(bot, mid, smoothstep(-0.10, 0.25, h));
+        c = mix(c, top, smoothstep(0.18, 0.85, h));
+        float s = max(0.0, dot(d, normalize(sunDir)));
+        c += glow * pow(s, 6.0) * glowAmt;
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
-  const sky = new THREE.Mesh(skyGeo, skyMat);
-  scene.add(sky);
+  const sky = new THREE.Mesh(geo, mat);
+  sky.frustumCulled = false;
+  kit.scene.add(sky);
+  return sky;
+}
 
-  // ---------------- lights ----------------
-  const hemi = new THREE.HemisphereLight(0xbcd6ee, 0x5b4c3d, 1.05);
+function buildStars(kit, count = 700, radius = 180) {
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const y = Math.random() * 0.9 + 0.08;
+    const r = Math.sqrt(1 - y * y);
+    pos[i * 3] = Math.cos(a) * r * radius;
+    pos[i * 3 + 1] = y * radius;
+    pos[i * 3 + 2] = Math.sin(a) * r * radius;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({ color: 0xdfeaff, size: 1.4, sizeAttenuation: false, transparent: true, opacity: 0.8 });
+  const p = new THREE.Points(g, m);
+  p.frustumCulled = false;
+  kit.scene.add(p);
+  return p;
+}
+
+// ---------------------------------------------------------------------------
+// navigation: walkable grid, patrol nodes and cover spots derived from the
+// colliders so every map gets sane AI without hand authoring.
+// ---------------------------------------------------------------------------
+function buildNav(colliders, bounds, step = 3.6) {
+  const nodes = [];
+  const cover = [];
+  const r = 0.42;
+  const clear = (x, z) => {
+    // needs standing room and a flat-ish floor
+    for (const c of colliders) {
+      if (c.maxY <= 0.5) continue;
+      if (x + r < c.minX || x - r > c.maxX || z + r < c.minZ || z - r > c.maxZ) continue;
+      if (c.maxY < 0.6) continue;
+      return -1;
+    }
+    let h = 0;
+    for (const c of colliders) {
+      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+      if (c.maxY > h && c.maxY < 3.4) h = c.maxY;
+    }
+    // headroom: nothing solid between h+0.4 and h+1.8 overlapping this column
+    for (const c of colliders) {
+      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+      if (c.minY > h + 0.5 && c.minY < h + 1.9) return -1;
+    }
+    return h;
+  };
+
+  for (let x = bounds.minX + 2; x <= bounds.maxX - 2; x += step) {
+    for (let z = bounds.minZ + 2; z <= bounds.maxZ - 2; z += step) {
+      const h = clear(x, z);
+      if (h < 0) continue;
+      nodes.push(new THREE.Vector3(x + (Math.random() - 0.5) * 0.6, h, z + (Math.random() - 0.5) * 0.6));
+    }
+  }
+
+  // cover spots: just outside a collider face, low enough to crouch behind
+  for (const c of colliders) {
+    if (c.maxY < 0.9 || c.maxY > 3.2) continue;
+    const faces = [
+      { x: (c.minX + c.maxX) / 2, z: c.minZ - 1.0, nx: 0, nz: -1 },
+      { x: (c.minX + c.maxX) / 2, z: c.maxZ + 1.0, nx: 0, nz: 1 },
+      { x: c.minX - 1.0, z: (c.minZ + c.maxZ) / 2, nx: -1, nz: 0 },
+      { x: c.maxX + 1.0, z: (c.minZ + c.maxZ) / 2, nx: 1, nz: 0 },
+    ];
+    for (const f of faces) {
+      const h = clear(f.x, f.z);
+      if (h < 0) continue;
+      cover.push({ pos: new THREE.Vector3(f.x, h, f.z), nx: f.nx, nz: f.nz, height: c.maxY });
+    }
+  }
+
+  return { nodes, cover };
+}
+
+// ---------------------------------------------------------------------------
+export function buildWorld(scene, renderer, mapId, quality = 'mid') {
+  const def = mapById(mapId) || MAPS[0];
+  const theme = def.theme;
+  const kit = new Kit(scene, theme);
+  const bounds = { minX: -def.size / 2, maxX: def.size / 2, minZ: -def.size / 2, maxZ: def.size / 2 };
+
+  def.build(kit, bounds);
+
+  // sky + stars
+  const sky = buildSky(kit, theme);
+  if (theme.stars) buildStars(kit);
+
+  // lights
+  const hemi = new THREE.HemisphereLight(theme.hemi[0], theme.hemi[1], theme.hemi[2]);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffeccd, 4.9);
-  sun.position.set(32, 36, 6);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(CFG.render.shadowMapSize, CFG.render.shadowMapSize);
-  const sc = sun.shadow.camera;
-  sc.left = -44; sc.right = 44; sc.top = 44; sc.bottom = -44; sc.near = 1; sc.far = 160;
-  sun.shadow.bias = -0.0007;
-  sun.shadow.normalBias = 0.03;
+  const sun = new THREE.DirectionalLight(theme.sun.color, theme.sun.intensity);
+  sun.position.set(theme.sun.pos[0], theme.sun.pos[1], theme.sun.pos[2]);
+  if (quality !== 'low') {
+    sun.castShadow = true;
+    const size = quality === 'high' ? 2048 : 1024;
+    sun.shadow.mapSize.set(size, size);
+    const sc = sun.shadow.camera;
+    const ext = Math.max(def.size * 0.75, 40);
+    sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext;
+    sc.near = 1; sc.far = 260;
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.035;
+  }
   scene.add(sun);
   scene.add(sun.target);
 
-  const fill = new THREE.DirectionalLight(0x8cbcff, 0.7);
-  fill.position.set(-26, 22, -30);
-  scene.add(fill);
+  if (theme.fill) {
+    const fill = new THREE.DirectionalLight(theme.fill.color, theme.fill.intensity);
+    fill.position.set(theme.fill.pos[0], theme.fill.pos[1], theme.fill.pos[2]);
+    scene.add(fill);
+  }
 
-  scene.fog = new THREE.FogExp2(0x3d4f60, 0.0075);
+  scene.fog = new THREE.FogExp2(theme.fog.color, theme.fog.density);
 
-  // ---------------- gameplay points ----------------
-  const spawnPoints = [
-    new THREE.Vector3(0, 0, 26), new THREE.Vector3(-24, 0, 26),
-    new THREE.Vector3(24, 0, 24), new THREE.Vector3(-26, 0, -24),
-    new THREE.Vector3(24, 0, -24), new THREE.Vector3(0, 0, -26),
-    new THREE.Vector3(-22, deckH, -4), new THREE.Vector3(18, 1.6, 6),
-  ];
-  const patrolNodes = [
-    new THREE.Vector3(-18, 0, 16), new THREE.Vector3(-4, 0, 12), new THREE.Vector3(10, 0, 16),
-    new THREE.Vector3(22, 0, 4), new THREE.Vector3(16, 0, -14), new THREE.Vector3(2, 0, -16),
-    new THREE.Vector3(-12, 0, -14), new THREE.Vector3(-24, 0, -2), new THREE.Vector3(-11, 0, 2),
-    new THREE.Vector3(6, 0, -2), new THREE.Vector3(-20, 0, 24), new THREE.Vector3(26, 0, 26),
-    new THREE.Vector3(0, PH, 0), new THREE.Vector3(-5, PH, 4), new THREE.Vector3(5, PH, -4),
-    new THREE.Vector3(-22, deckH, -6), new THREE.Vector3(18, 1.6, 4),
-  ];
-  const coverPoints = [
-    new THREE.Vector3(-7, 0, 7), new THREE.Vector3(7, 0, -7), new THREE.Vector3(-18, 0, 20),
-    new THREE.Vector3(21, 0, 22), new THREE.Vector3(10, 0, 16), new THREE.Vector3(-10, 0, -16),
-    new THREE.Vector3(26, 0, -6), new THREE.Vector3(-26, 0, 28), new THREE.Vector3(6, 0, 28),
-    new THREE.Vector3(-28, 0, -26), new THREE.Vector3(16, 0, -26), new THREE.Vector3(-3, 0, 30),
-    new THREE.Vector3(-22, deckH, -10), new THREE.Vector3(18, 1.6, 8),
-  ];
+  kit.finish();
 
-  return {
-    colliders, spawnPoints, patrolNodes, coverPoints, sun, sky, meshes,
-    playerSpawn: new THREE.Vector3(0, 0, 27),
+  const nav = buildNav(kit.colliders, bounds, def.navStep || 3.8);
+
+  // spawns: prefer the map's own list, otherwise spread walkable nodes
+  let spawnPoints = (def.spawns || []).map((s) => new THREE.Vector3(s[0], s[1] || 0, s[2]));
+  if (!spawnPoints.length) {
+    const picks = [];
+    for (let i = 0; i < 10 && nav.nodes.length; i++) {
+      picks.push(nav.nodes[(Math.random() * nav.nodes.length) | 0].clone());
+    }
+    spawnPoints = picks;
+  }
+
+  const world = {
+    def,
+    theme,
+    colliders: kit.colliders,
+    bounds,
+    spawnPoints,
+    patrolNodes: nav.nodes,
+    coverPoints: nav.cover,
+    sun,
+    sky,
+    meshes: kit.meshes,
+    lights: kit.lights,
+    playerSpawn: new THREE.Vector3(...(def.playerSpawn || [0, 0, bounds.maxZ - 6])),
+    blobShadowMap: blobShadowTexture(),
+    envTexture: envTexture(theme.envTop || theme.sky[0], theme.envMid || theme.sky[1], theme.envBot || theme.sky[2]),
+    dispose() {
+      for (const m of kit.meshes) {
+        if (m.geometry) m.geometry.dispose();
+        scene.remove(m);
+      }
+      for (const l of kit.lights) scene.remove(l);
+      scene.remove(sky);
+      scene.remove(sun);
+      scene.remove(hemi);
+      if (world._fill) scene.remove(world._fill);
+      for (const mat of kit.materials.values()) mat.dispose && mat.dispose();
+    },
   };
+  return world;
 }
 
-// ------------------------------------------------------------------
-// collision helpers
-// ------------------------------------------------------------------
-const _v = new THREE.Vector3();
-
+// ---------------------------------------------------------------------------
+// collision helpers (shared by player and bots)
+// ---------------------------------------------------------------------------
 export function groundHeightAt(colliders, x, z, radius, maxY) {
   let h = 0;
   const pad = radius * 0.72;
@@ -467,10 +465,11 @@ export function rayWorld(colliders, origin, dir, maxDist) {
   return best;
 }
 
+const _losV = new THREE.Vector3();
 export function hasLineOfSight(colliders, from, to) {
-  _v.subVectors(to, from);
-  const dist = _v.length();
+  _losV.subVectors(to, from);
+  const dist = _losV.length();
   if (dist < 0.001) return true;
-  _v.multiplyScalar(1 / dist);
-  return rayWorld(colliders, from, _v, dist) >= dist - 0.05;
+  _losV.multiplyScalar(1 / dist);
+  return rayWorld(colliders, from, _losV, dist) >= dist - 0.08;
 }
