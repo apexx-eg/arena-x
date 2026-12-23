@@ -80,15 +80,15 @@ export function createSoldier(opts = {}) {
   hips.add(torso);
 
   // smooth chest: a scaled capsule, wider at the shoulders
-  const chest = new THREE.Mesh(cap(0.155, 0.26, 14), mArmor);
-  chest.scale.set(1.22, 1, 0.82);
-  chest.position.y = 0.22;
+  const chest = new THREE.Mesh(cap(0.145, 0.28, 14), mArmor);
+  chest.scale.set(1.16, 1, 0.7);
+  chest.position.y = 0.23;
   torso.add(chest);
 
   // abdominal plate
-  const abs = new THREE.Mesh(cap(0.125, 0.1, 12), mCloth);
-  abs.scale.set(1.1, 1, 0.78);
-  abs.position.y = 0.03;
+  const abs = new THREE.Mesh(cap(0.115, 0.12, 12), mCloth);
+  abs.scale.set(1.05, 1, 0.66);
+  abs.position.y = 0.04;
   torso.add(abs);
 
   // chest rig plate (rounded, not a slab)
