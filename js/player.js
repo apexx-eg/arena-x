@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CFG } from './config.js?v=4';
-import { collideCircle, groundHeightAt, rayWorld } from './world.js?v=4';
+import { CFG } from './config.js';
+import { collideCircle, groundHeightAt, rayWorld } from './world.js';
+import { byId, buildViewmodel, SKINS } from './weapons.js';
 
 const _dir = new THREE.Vector3();
 const _right = new THREE.Vector3();
@@ -8,101 +9,10 @@ const _up = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
 const _muz = new THREE.Vector3();
 
-function makeViewGun() {
-  const g = new THREE.Group();
-  const matDark = new THREE.MeshStandardMaterial({ color: 0x26313c, roughness: 0.46, metalness: 0.35 });
-  const matBody = new THREE.MeshStandardMaterial({ color: 0x44596d, roughness: 0.34, metalness: 0.45 });
-  const matMetal = new THREE.MeshStandardMaterial({ color: 0xb4c6d4, roughness: 0.22, metalness: 0.85 });
-  const matGlow = new THREE.MeshStandardMaterial({ color: 0x4fe3d0, emissive: 0x2fd8c4, emissiveIntensity: 1.6, toneMapped: false });
-  const matSkin = new THREE.MeshStandardMaterial({ color: 0x3a4a58, roughness: 0.88, metalness: 0.05 });
-
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.115, 0.34), matBody);
-  g.add(receiver);
-  const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.028, 0.3), matDark);
-  topRail.position.set(0, 0.072, 0.0);
-  g.add(topRail);
-
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.07, 0.24), matDark);
-  guard.position.set(0, 0.012, 0.28);
-  g.add(guard);
-  for (let i = 0; i < 4; i++) {
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.014, 0.028), matMetal);
-    vent.position.set(0, 0.012, 0.2 + i * 0.055);
-    g.add(vent);
-  }
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.3, 10), matMetal);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.022, 0.44);
-  g.add(barrel);
-  const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.024, 0.06, 8), matDark);
-  brake.rotation.x = Math.PI / 2;
-  brake.position.set(0, 0.022, 0.57);
-  g.add(brake);
-
-  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.19, 0.075), matDark);
-  mag.position.set(0, -0.135, 0.03);
-  mag.rotation.x = 0.2;
-  g.add(mag);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.15, 0.07), matDark);
-  grip.position.set(0, -0.11, -0.11);
-  grip.rotation.x = -0.35;
-  g.add(grip);
-
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.085, 0.17), matBody);
-  stock.position.set(0, 0.005, -0.25);
-  g.add(stock);
-
-  const optic = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.08, 12), matDark);
-  optic.rotation.x = Math.PI / 2;
-  optic.position.set(0, 0.108, -0.02);
-  g.add(optic);
-  const lensFront = new THREE.Mesh(new THREE.CircleGeometry(0.015, 14), matGlow);
-  lensFront.position.set(0, 0.108, 0.022);
-  lensFront.rotation.y = Math.PI;
-  g.add(lensFront);
-  const lensBack = new THREE.Mesh(new THREE.CircleGeometry(0.015, 14), matGlow);
-  lensBack.position.set(0, 0.108, -0.062);
-  g.add(lensBack);
-  const opticMount = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.04, 0.06), matMetal);
-  opticMount.position.set(0, 0.085, -0.02);
-  g.add(opticMount);
-
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.018, 0.11), matGlow);
-  strip.position.set(0.038, -0.01, -0.02);
-  g.add(strip);
-
-  const handR = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.09, 0.085), matSkin);
-  handR.position.set(0, -0.13, -0.11);
-  g.add(handR);
-  const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.16, 3, 8), matSkin);
-  armR.rotation.set(1.05, 0.1, 0.1);
-  armR.position.set(0.02, -0.2, -0.01);
-  g.add(armR);
-
-  const handL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.09), matSkin);
-  handL.position.set(0, -0.05, 0.27);
-  g.add(handL);
-  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.16, 3, 8), matSkin);
-  armL.rotation.set(0.72, 0.0, -0.95);
-  armL.position.set(-0.11, -0.15, 0.24);
-  g.add(armL);
-
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.022, 0.6);
-  g.add(muzzle);
-
-  // the gun is modelled barrel-towards +z; the view camera looks down -z,
-  // so flip it: the muzzle then points away from the player.
-  g.rotation.y = Math.PI;
-  const holder = new THREE.Group();
-  holder.add(g);
-
-  return { group: holder, muzzle, materials: { matGlow } };
-}
-
 export class Player {
   constructor(ctx) {
-    Object.assign(this, ctx); // scene, camera, world, bots, fx, sfx, input, hud
+    Object.assign(this, ctx); // scene, camera, world, bots, fx, sfx, input, hud, save
+
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.yaw = 0;
@@ -123,120 +33,187 @@ export class Player {
     this.shake = 0;
     this.spread = 0;
     this.lastShot = -10;
-    this.mag = CFG.weapon.magSize;
-    this.reserve = CFG.weapon.reserve;
     this.reloading = false;
     this.reloadT = 0;
     this.lastDamage = -100;
     this.sprinting = false;
     this.alive = true;
-    this.kills = 0;
     this.shots = 0;
     this.hits = 0;
+    this.headshots = 0;
     this.dmgFlash = 0;
+    this.aiming = false;
+    this.aimBlend = 0;
+    this.swapT = 0;
+    this.slots = [];
+    this.slot = 0;
+    this.projectiles = [];
+    this.deathTime = 0;
 
     // viewmodel pass
     this.viewScene = new THREE.Scene();
-    this.viewCam = new THREE.PerspectiveCamera(50, 1, 0.01, 6);
-    const vHemi = new THREE.HemisphereLight(0xbcd6ee, 0x2a3038, 1.6);
-    this.viewScene.add(vHemi);
-    const vDir = new THREE.DirectionalLight(0xffd7ae, 2.4);
+    this.viewCam = new THREE.PerspectiveCamera(52, 1, 0.01, 8);
+    this.viewScene.add(new THREE.HemisphereLight(0xcfe0f0, 0x2a3038, 1.7));
+    const vDir = new THREE.DirectionalLight(0xffd7ae, 2.6);
     vDir.position.set(1.2, 1.6, 1.0);
     this.viewScene.add(vDir);
-    const vRim = new THREE.DirectionalLight(0x6fa8ff, 1.1);
+    const vRim = new THREE.DirectionalLight(0x6fa8ff, 1.3);
     vRim.position.set(-1.4, 0.6, -0.8);
     this.viewScene.add(vRim);
-
-    const vg = makeViewGun();
-    this.viewGun = vg.group;
-    this.viewMuzzle = vg.muzzle;
-    this.viewScene.add(this.viewGun);
+    this.viewCache = new Map();
+    this.viewGun = null;
+    this.viewMuzzle = null;
     this.viewBase = new THREE.Vector3(0.235, -0.215, -0.42);
-    this.viewGun.position.copy(this.viewBase);
     this.swayX = 0; this.swayY = 0;
     this.kick = 0;
   }
 
-  reset(spawn, yaw = Math.PI) {
+  get weapon() { return byId(this.slots[this.slot].id); }
+  get state() { return this.slots[this.slot]; }
+  get mag() { return this.slots[this.slot].mag; }
+  get reserve() { return this.slots[this.slot].reserve; }
+
+  setLoadout(loadout) {
+    const ids = [loadout.primary, loadout.secondary, loadout.melee].filter(Boolean);
+    this.slots = ids.map((id) => {
+      const w = byId(id);
+      return { id: w.id, mag: w.mag, reserve: w.reserve };
+    });
+    this.slot = 0;
+    this.rebuilding = true;
+  }
+
+  reset(spawn, yaw = Math.PI, loadout) {
+    if (loadout) this.setLoadout(loadout);
     this.pos.copy(spawn);
     this.vel.set(0, 0, 0);
     this.yaw = yaw;
     this.pitch = 0;
     this.health = CFG.player.maxHealth;
-    this.mag = CFG.weapon.magSize;
-    this.reserve = CFG.weapon.reserve;
+    this.alive = true;
     this.reloading = false;
     this.reloadT = 0;
-    this.kills = 0;
     this.shots = 0;
     this.hits = 0;
-    this.alive = true;
+    this.headshots = 0;
     this.recoilPitch = this.recoilYaw = 0;
     this.recoilVelPitch = this.recoilVelYaw = 0;
     this.shake = 0;
     this.spread = 0;
     this.lastDamage = -100;
+    this.aiming = false;
+    this.projectiles.length = 0;
+    this.deathTime = 0;
+    for (const s of this.slots) {
+      const w = byId(s.id);
+      s.mag = w.mag;
+      s.reserve = w.reserve;
+    }
+    this.slot = 0;
+    this.rebuilding = true;
     this.camera.rotation.set(0, 0, 0);
     this.syncCamera(0);
   }
 
-  // keep the weapon readable in both portrait and landscape
+  // build (or fetch) the viewmodel for the current weapon
+  ensureViewmodel() {
+    if (!this.rebuilding) return;
+    const w = this.weapon;
+    const skin = this.save ? this.save.skinFor(w.id) : 'stock';
+    const key = w.id + ':' + skin;
+    let entry = this.viewCache.get(key);
+    if (!entry) {
+      entry = buildViewmodel(w, skin);
+      entry.group.visible = false;
+      this.viewScene.add(entry.group);
+      this.viewCache.set(key, entry);
+    }
+    if (this.viewGun && this.viewGun !== entry.group) this.viewGun.visible = false;
+    this.viewGun = entry.group;
+    this.viewGun.visible = true;
+    this.viewMuzzle = entry.muzzle;
+    this.viewGunSpec = entry;
+    this.kickScale = entry.kick || 1;
+    this.rebuilding = false;
+    if (this.aspect) this.layoutViewmodel(this.aspect);
+  }
+
   layoutViewmodel(aspect) {
+    this.aspect = aspect;
     const portrait = aspect < 1.0;
-    const narrow = aspect < 1.15;
-    const z = portrait ? -0.62 : -0.54;
+    const z = portrait ? -0.5 : -0.44;
     const vH = Math.tan((this.viewCam.fov * Math.PI) / 360) * Math.abs(z);
     const hH = vH * aspect;
-    // sit the gun in the lower-right corner; pull it in when the frame is narrow
-    const x = hH * (portrait ? 0.70 : 0.56);
-    const y = -vH * (portrait ? 0.42 : 0.48);
+    const x = hH * (portrait ? 0.5 : 0.42);
+    const y = -vH * (portrait ? 0.4 : 0.42);
     this.viewBase.set(x, y, z);
-    const s = portrait ? 0.40 : 0.46;
-    this.viewGun.scale.setScalar(s);
+    const s = (portrait ? 0.3 : 0.34) * (this.viewGunSpec ? this.viewGunSpec.scale || 1 : 1);
+    if (this.viewGun) this.viewGun.scale.setScalar(s);
     this.viewPortrait = portrait;
-    this.viewNarrow = narrow;
   }
 
   get speed2D() { return Math.hypot(this.vel.x, this.vel.z); }
 
   applyLook(look, dt) {
-    const sens = this.input.touchMode ? 0.0034 : 0.0021;
+    const sens = (this.input.touchMode ? 0.0034 : 0.0021) * (this.save ? this.save.data.settings.sens : 1) * (this.aiming ? 0.55 : 1);
     this.yaw -= look.lookX * sens;
-    this.pitch -= look.lookY * sens;
+    this.pitch -= look.lookY * sens * (this.save && this.save.data.settings.invertY ? -1 : 1);
     this.pitch = THREE.MathUtils.clamp(this.pitch, -1.35, 1.25);
-    // viewmodel sway from look movement
     const swayTargetX = THREE.MathUtils.clamp(-look.lookX * 0.00035, -0.03, 0.03);
     const swayTargetY = THREE.MathUtils.clamp(look.lookY * 0.00035, -0.03, 0.03);
     this.swayX += (swayTargetX - this.swayX) * Math.min(1, dt * 9);
     this.swayY += (swayTargetY - this.swayY) * Math.min(1, dt * 9);
   }
 
+  switchWeapon(slot) {
+    if (slot === this.slot || !this.slots[slot]) return;
+    this.slot = slot;
+    this.reloading = false;
+    this.reloadT = 0;
+    this.hud.setReloadProgress(0, false);
+    this.swapT = 0.42;
+    this.rebuilding = true;
+    this.ensureViewmodel();
+    const w = this.weapon;
+    this.hud.setAmmo(this.mag, this.reserve, false);
+    this.hud.setWeapon(w.name, w.cat);
+    this.sfx.play('switch');
+  }
+
   update(dt, look, state) {
+    if (!this.alive) { this.deathTime += dt; return; }
     const P = CFG.player;
-    if (!this.alive) return;
+    const W = this.weapon;
+    this.ensureViewmodel();
 
     this.applyLook(look, dt);
+    this.swapT = Math.max(0, this.swapT - dt);
+
+    // weapon switching
+    if (look.slot !== undefined && look.slot !== this.slot) this.switchWeapon(look.slot);
+    if (look.nextWeapon) this.switchWeapon((this.slot + 1) % this.slots.length);
+
+    // aiming (scope / steady)
+    const wantAim = !!look.aim && !this.reloading && !this.sprinting;
+    this.aiming = wantAim;
+    this.aimBlend += ((this.aiming ? 1 : 0) - this.aimBlend) * Math.min(1, dt * 12);
 
     // ---------- wish direction ----------
     const mx = this.input.moveX, mz = this.input.moveZ;
     const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
-    // forward is -z in camera space
     let wishX = (-sinY * mz) + (cosY * mx);
     let wishZ = (-cosY * mz) - (sinY * mx);
     const wishLen = Math.hypot(wishX, wishZ);
     if (wishLen > 1) { wishX /= wishLen; wishZ /= wishLen; }
 
-    const wantSprint = this.input.sprint && mz > 0.4 && this.onGround && !this.reloading;
+    const wantSprint = this.input.sprint && mz > 0.4 && this.onGround && !this.reloading && !this.aiming;
     this.sprinting = wantSprint;
-    const maxSpeed = wantSprint ? P.sprint : P.walk;
+    const maxSpeed = (wantSprint ? P.sprint : P.walk) * (this.aiming ? 0.55 : 1);
 
     const accel = this.onGround ? P.accelGround : P.accelAir;
-    const targetVx = wishX * maxSpeed;
-    const targetVz = wishZ * maxSpeed;
-
     if (wishLen > 0.05) {
-      this.vel.x += (targetVx - this.vel.x) * Math.min(1, accel * dt / maxSpeed * 2.2);
-      this.vel.z += (targetVz - this.vel.z) * Math.min(1, accel * dt / maxSpeed * 2.2);
+      this.vel.x += (wishX * maxSpeed - this.vel.x) * Math.min(1, accel * dt / maxSpeed * 2.2);
+      this.vel.z += (wishZ * maxSpeed - this.vel.z) * Math.min(1, accel * dt / maxSpeed * 2.2);
     } else if (this.onGround) {
       const f = Math.max(0, 1 - P.friction * dt);
       this.vel.x *= f;
@@ -245,29 +222,28 @@ export class Player {
       if (Math.abs(this.vel.z) < 0.02) this.vel.z = 0;
     }
 
-    // ---------- jump ----------
     if (look.jump && (this.onGround || this.coyote > 0)) {
       this.vel.y = P.jumpVel;
       this.onGround = false;
       this.coyote = 0;
+      this.sfx.play('jump');
     }
 
-    // ---------- gravity ----------
     this.vel.y -= P.gravity * dt;
     if (this.vel.y < -30) this.vel.y = -30;
 
-    // ---------- integrate ----------
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     this.pos.y += this.vel.y * dt;
 
     collideCircle(this.world.colliders, this.pos, this.radius, this.pos.y, this.height, P.stepHeight);
-    this.pos.x = THREE.MathUtils.clamp(this.pos.x, -34.5, 34.5);
-    this.pos.z = THREE.MathUtils.clamp(this.pos.z, -34.5, 34.5);
+    const b = this.world.bounds;
+    this.pos.x = THREE.MathUtils.clamp(this.pos.x, b.minX + 1.2, b.maxX - 1.2);
+    this.pos.z = THREE.MathUtils.clamp(this.pos.z, b.minZ + 1.2, b.maxZ - 1.2);
 
     const gh = groundHeightAt(this.world.colliders, this.pos.x, this.pos.z, this.radius, this.pos.y + 0.55);
     if (this.pos.y <= gh + 0.001) {
-      if (this.vel.y < -8) { this.shake = Math.min(1, -this.vel.y / 18); }
+      if (this.vel.y < -8) this.shake = Math.min(1, -this.vel.y / 18);
       this.pos.y = gh;
       this.vel.y = 0;
       this.onGround = true;
@@ -277,36 +253,33 @@ export class Player {
       this.coyote = Math.max(0, this.coyote - dt);
     }
 
-    // push away from bots so you can't stand inside them
-    for (const b of this.bots.bots) {
-      if (b.dead) continue;
-      const dx = this.pos.x - b.pos.x, dz = this.pos.z - b.pos.z;
+    // keep clear of other bodies
+    for (const bot of this.bots.bots) {
+      if (bot.dead) continue;
+      const dx = this.pos.x - bot.pos.x, dz = this.pos.z - bot.pos.z;
       const d2 = dx * dx + dz * dz;
       const minD = this.radius + 0.42;
-      if (d2 < minD * minD && d2 > 1e-6 && Math.abs(this.pos.y - b.pos.y) < 1.6) {
+      if (d2 < minD * minD && d2 > 1e-6 && Math.abs(this.pos.y - bot.pos.y) < 1.6) {
         const d = Math.sqrt(d2);
-        this.pos.x = b.pos.x + (dx / d) * minD;
-        this.pos.z = b.pos.z + (dz / d) * minD;
+        this.pos.x = bot.pos.x + (dx / d) * minD;
+        this.pos.z = bot.pos.z + (dz / d) * minD;
       }
     }
 
-    // ---------- footsteps ----------
     const sp = this.speed2D;
     if (this.onGround && sp > 1.2) {
       this.stepDist += sp * dt;
       const stride = this.sprinting ? 2.6 : 2.1;
       if (this.stepDist > stride) {
         this.stepDist = 0;
-        this.sfx.play('step', null, this.sprinting ? 0.9 : 0.6);
+        this.sfx.play('step', this.pos, this.sprinting ? 0.9 : 0.6);
       }
     }
 
-    // ---------- bob ----------
     const bobTarget = this.onGround ? Math.min(1, sp / P.walk) : 0;
     this.bobAmt += (bobTarget - this.bobAmt) * Math.min(1, dt * 8);
     this.bobT += dt * (this.sprinting ? 12.5 : 9.5);
 
-    // ---------- recoil spring ----------
     this.recoilVelPitch += -this.recoilPitch * 130 * dt;
     this.recoilVelPitch *= Math.max(0, 1 - 13 * dt);
     this.recoilPitch += this.recoilVelPitch * dt;
@@ -318,45 +291,53 @@ export class Player {
     this.dmgFlash = Math.max(0, this.dmgFlash - dt * 2);
 
     // ---------- spread ----------
-    const W = CFG.weapon;
-    const moveSpread = (sp / P.walk) * W.spreadMove + (this.onGround ? 0 : W.spreadAir);
-    this.spread = Math.max(0, this.spread - W.spreadRecover * dt);
-    const totalSpread = W.spreadBase + moveSpread + this.spread;
+    const moveSpread = (sp / P.walk) * W.spread.move + (this.onGround ? 0 : W.spread.air);
+    this.spread = Math.max(0, this.spread - W.spread.recover * dt);
+    const aimFactor = this.aiming ? 0.35 : 1;
+    const totalSpread = (W.spread.base + moveSpread + this.spread) * aimFactor;
 
     // ---------- reload ----------
     if (look.reload) this.startReload();
     if (this.reloading) {
       this.reloadT += dt;
-      if (this.reloadT >= W.reloadTime) {
-        const need = W.magSize - this.mag;
+      const rt = W.reload;
+      if (this.reloadT >= rt) {
+        const need = W.mag - this.mag;
         const take = Math.min(need, this.reserve);
-        this.mag += take;
-        this.reserve -= take;
+        this.state.mag += take;
+        this.state.reserve -= take;
         this.reloading = false;
         this.hud.setAmmo(this.mag, this.reserve, false);
         this.hud.setReloadProgress(0, false);
       } else {
-        this.hud.setReloadProgress(this.reloadT / W.reloadTime, true);
+        this.hud.setReloadProgress(this.reloadT / rt, true);
       }
     }
 
     // ---------- fire ----------
+    const now = state.time;
     const rpmDelay = 60 / W.rpm;
-    if (this.input.fireHeld && state.mode === 'playing') {
-      if (this.reloading) { /* wait */ }
-      else if (this.mag <= 0) {
-        if (performance.now() / 1000 - this.lastShot > 0.35) {
-          this.lastShot = performance.now() / 1000;
+    const wantsFire = W.auto ? this.input.fireHeld : this.input.firePressed;
+    if (wantsFire && state.mode === 'playing' && this.swapT <= 0) {
+      if (this.reloading) { /* wait for the reload */ }
+      else if (W.melee) {
+        if (now - this.lastShot >= rpmDelay) this.meleeAttack();
+      } else if (this.mag <= 0) {
+        if (now - this.lastShot > 0.35) {
+          this.lastShot = now;
           this.sfx.play('empty');
           this.startReload();
         }
-      } else if (performance.now() / 1000 - this.lastShot >= rpmDelay) {
-        this.shoot(totalSpread);
+      } else if (now - this.lastShot >= rpmDelay) {
+        this.shoot(totalSpread, now);
       }
     }
+    this.input.firePressed = false;
+
+    // ---------- projectiles ----------
+    this.updateProjectiles(dt);
 
     // ---------- health regen ----------
-    const now = state.time;
     if (now - this.lastDamage > P.regenDelay && this.health < P.maxHealth) {
       this.health = Math.min(P.maxHealth, this.health + P.regenRate * dt);
       this.hud.setHealth(this.health);
@@ -368,15 +349,11 @@ export class Player {
 
   syncCamera(dt, state) {
     const cam = this.camera;
-    const bobX = Math.sin(this.bobT) * 0.022 * this.bobAmt;
-    const bobY = Math.abs(Math.cos(this.bobT)) * 0.028 * this.bobAmt;
+    const bobX = Math.sin(this.bobT) * 0.022 * this.bobAmt * (1 - this.aimBlend);
+    const bobY = Math.abs(Math.cos(this.bobT)) * 0.028 * this.bobAmt * (1 - this.aimBlend);
     const shakeX = (Math.random() - 0.5) * this.shake * 0.06;
     const shakeY = (Math.random() - 0.5) * this.shake * 0.06;
-    cam.position.set(
-      this.pos.x + bobX + shakeX,
-      this.pos.y + this.eyeHeight + bobY + shakeY,
-      this.pos.z
-    );
+    cam.position.set(this.pos.x + bobX + shakeX, this.pos.y + this.eyeHeight + bobY + shakeY, this.pos.z);
     cam.rotation.set(
       this.pitch + this.recoilPitch,
       this.yaw + this.recoilYaw,
@@ -384,122 +361,233 @@ export class Player {
     );
     cam.rotation.order = 'YXZ';
 
-    const fovTarget = this.sprinting ? CFG.render.fovSprint : CFG.render.fov;
+    const W = this.weapon;
+    const zoom = W.zoom || 1;
+    let fovTarget = this.sprinting ? CFG.render.fovSprint : CFG.render.fov;
+    if (this.aimBlend > 0.01 && zoom > 1) fovTarget = CFG.render.fov / zoom;
     if (Math.abs(cam.fov - fovTarget) > 0.05) {
-      cam.fov += (fovTarget - cam.fov) * Math.min(1, (dt || 0.016) * 7);
+      cam.fov += (fovTarget - cam.fov) * Math.min(1, (dt || 0.016) * 9);
       cam.updateProjectionMatrix();
     }
   }
 
   updateViewmodel(dt) {
+    if (!this.viewGun) return;
+    const W = this.weapon;
     const g = this.viewGun;
     const bobX = Math.sin(this.bobT) * 0.014 * this.bobAmt;
     const bobY = Math.abs(Math.cos(this.bobT)) * 0.012 * this.bobAmt;
-    const reloadDip = this.reloading
-      ? Math.sin(Math.min(1, this.reloadT / CFG.weapon.reloadTime) * Math.PI) * 0.32
-      : 0;
-    const reloadRoll = this.reloading
-      ? Math.sin(Math.min(1, this.reloadT / CFG.weapon.reloadTime) * Math.PI) * 0.5
-      : 0;
+    const rt = W.reload || 1;
+    const reloadDip = this.reloading ? Math.sin(Math.min(1, this.reloadT / rt) * Math.PI) * 0.32 : 0;
+    const reloadRoll = this.reloading ? Math.sin(Math.min(1, this.reloadT / rt) * Math.PI) * 0.5 : 0;
+    const swapDip = this.swapT > 0 ? this.swapT / 0.42 * 0.28 : 0;
+    const sprintDip = this.sprinting ? 0.1 : 0;
 
     this.kick = Math.max(0, this.kick - dt * 9);
+    const k = this.kick * (this.kickScale || 1);
+
+    const aimX = this.viewBase.x * (1 - this.aimBlend * 0.82);
+    const aimY = this.viewBase.y * (1 - this.aimBlend * 0.5);
 
     g.position.set(
-      this.viewBase.x + this.swayX + bobX,
-      this.viewBase.y + this.swayY + bobY - reloadDip,
-      this.viewBase.z + this.kick * 0.055
+      aimX + this.swayX * (1 - this.aimBlend) + bobX,
+      aimY + this.swayY + bobY - reloadDip - swapDip - sprintDip,
+      this.viewBase.z + k * 0.055
     );
     g.rotation.set(
-      this.kick * 0.16 + reloadDip * 0.9 - 0.02,
-      0.16 - this.swayX * 1.6,
+      k * 0.16 + reloadDip * 0.9 - 0.02,
+      (0.16 - this.swayX * 1.6) * (1 - this.aimBlend),
       reloadRoll - this.swayX * 0.8 + 0.03
     );
+    if (this.viewGunSpec && this.viewGunSpec.mats.skin.animated) {
+      const m = this.viewGunSpec.mats.accent;
+      const t = performance.now() * 0.001;
+      m.emissive.setHSL((t * 0.15) % 1, 0.9, 0.55);
+      m.color.setHSL((t * 0.15) % 1, 0.9, 0.6);
+    }
   }
 
   startReload() {
-    const W = CFG.weapon;
-    if (this.reloading || this.mag >= W.magSize || this.reserve <= 0) return;
+    const W = this.weapon;
+    if (W.melee || this.reloading || this.mag >= W.mag || this.reserve <= 0) return;
     this.reloading = true;
     this.reloadT = 0;
-    this.sfx.play('reload');
+    this.sfx.play('reload', null, 1, null, W.cat);
     this.hud.setReloadProgress(0.001, true);
   }
 
-  shoot(spread) {
-    const W = CFG.weapon;
-    const now = performance.now() / 1000;
+  meleeAttack() {
+    const W = this.weapon;
+    this.lastShot = this.time || 0;
+    this.shots++;
+    this.sfx.play('swing', null, 1, null, W.cat);
+    this.kick = 1;
+    const cam = this.camera;
+    cam.getWorldDirection(_dir);
+    const origin = cam.position;
+    const wallT = rayWorld(this.world.colliders, origin, _dir, W.range);
+    const hit = this.bots.raycast(origin, _dir, Math.min(W.range, wallT));
+    if (hit.bot) {
+      const dmg = W.dmg;
+      this.hits++;
+      this.fx.impact(_tmp.copy(origin).addScaledVector(_dir, hit.dist), 0xff6040, 0.6);
+      const killed = this.bots.damage(hit.bot, dmg, false, this.pos);
+      this.hud.hitmarker(killed);
+      this.sfx.play('hit');
+      if (killed) { this.onKill && this.onKill(hit.bot, false); }
+    }
+  }
+
+  shoot(spread, now) {
+    const W = this.weapon;
     this.lastShot = now;
-    this.mag--;
+    this.state.mag--;
     this.shots++;
     this.hud.setAmmo(this.mag, this.reserve, this.reloading);
 
     const cam = this.camera;
     cam.getWorldDirection(_dir);
 
+    if (W.projectile) {
+      this.fireProjectile(W);
+      this.applyRecoil(W);
+      return;
+    }
+
     // touch aim assist
-    if (this.input.touchMode) {
-      let best = null, bestDot = Math.cos(0.055);
-      for (const b of this.bots.bots) {
-        if (b.dead) continue;
-        _tmp.set(b.pos.x, b.pos.y + 1.0, b.pos.z).sub(cam.position);
+    if (this.input.touchMode && W.cat !== 'shotgun') {
+      let best = null, bestDot = Math.cos(0.05);
+      for (const bot of this.bots.bots) {
+        if (bot.dead || bot.team === 'blue') continue;
+        _tmp.set(bot.pos.x, bot.pos.y + 1.0, bot.pos.z).sub(cam.position);
         const d = _tmp.length();
-        if (d > 55) continue;
+        if (d > 60) continue;
         _tmp.multiplyScalar(1 / d);
         const dot = _tmp.dot(_dir);
-        if (dot > bestDot) { bestDot = dot; best = b; }
+        if (dot > bestDot) { bestDot = dot; best = bot; }
       }
       if (best) {
         _tmp.set(best.pos.x, best.pos.y + 1.0, best.pos.z).sub(cam.position).normalize();
-        _dir.lerp(_tmp, W.aimAssistTouch * 0.5).normalize();
+        _dir.lerp(_tmp, 0.45).normalize();
       }
     }
 
-    // random cone spread
-    const s = spread;
     _right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     _up.set(0, 1, 0).applyQuaternion(cam.quaternion);
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * s;
-    _dir.addScaledVector(_right, Math.cos(a) * r).addScaledVector(_up, Math.sin(a) * r).normalize();
 
-    const origin = cam.position;
-    const wallT = rayWorld(this.world.colliders, origin, _dir, W.range);
-    const hit = this.bots.raycast(origin, _dir, Math.min(W.range, wallT));
-    const end = _tmp.copy(origin).addScaledVector(_dir, hit.bot ? hit.dist : Math.min(W.range, wallT));
+    const pellets = W.pellets || 1;
+    let anyHit = false, anyKill = false, headHit = false, hitBot = null;
+    for (let p = 0; p < pellets; p++) {
+      const dir = _dir.clone();
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * spread;
+      dir.addScaledVector(_right, Math.cos(a) * r).addScaledVector(_up, Math.sin(a) * r).normalize();
 
-    // muzzle flash just in front of the camera, offset to the barrel side
-    const muzWorld = new THREE.Vector3()
-      .copy(cam.position)
-      .addScaledVector(_right, 0.14)
-      .addScaledVector(_up, -0.11)
-      .addScaledVector(_dir, 0.55);
+      const origin = cam.position;
+      const wallT = rayWorld(this.world.colliders, origin, dir, W.range);
+      const hit = this.bots.raycast(origin, dir, Math.min(W.range, wallT), 'blue');
+      const end = new THREE.Vector3().copy(origin).addScaledVector(dir, hit.bot ? hit.dist : Math.min(W.range, wallT));
+      if (p === 0 || Math.random() > 0.5) this.fx.tracer(origin.clone().addScaledVector(dir, 1.2), end, 0xffe0a0);
 
-    this.fx.muzzle(muzWorld, 0.55, 0xffc070, true);
-    this.fx.tracer(muzWorld, end, 0xffe0a0);
-    this.sfx.play('shot');
-
-    if (hit.bot) {
-      const dmg = Math.round(W.damage * (hit.head ? W.headMult : 1) * (0.82 + Math.random() * 0.36));
-      this.hits++;
-      this.fx.impact(end, 0xffb060, 0.45);
-      const killed = this.bots.damage(hit.bot, dmg, hit.head, this.pos);
-      this.hud.hitmarker(killed);
-      this.sfx.play('hit');
-      if (killed) {
-        this.kills++;
-        this.sfx.play('kill');
-        this.onKill && this.onKill(hit.bot, hit.head);
+      if (hit.bot) {
+        const dmg = Math.round(W.dmg * (hit.head ? W.headMult : 1) * (0.85 + Math.random() * 0.3));
+        this.hits++;
+        anyHit = true;
+        if (hit.head) headHit = true;
+        this.fx.impact(end, 0xff5040, 0.5);
+        hitBot = hit.bot;
+        const killed = this.bots.damage(hit.bot, dmg, hit.head, this.pos);
+        if (killed) anyKill = true;
+      } else if (wallT < W.range) {
+        this.fx.impact(end, 0xd8c8a8, 0.35);
       }
-    } else if (wallT < W.range) {
-      this.fx.impact(end, 0xd8c8a8, 0.4);
     }
 
-    // recoil
-    this.recoilVelPitch += W.recoilPitch * (0.8 + Math.random() * 0.5) * 9;
-    this.recoilVelYaw += (Math.random() - 0.5) * W.recoilKick * 7;
-    this.spread = Math.min(W.spreadMax, this.spread + W.spreadPerShot);
+    _muz.copy(cam.position).addScaledVector(_right, 0.14).addScaledVector(_up, -0.11).addScaledVector(_dir, 0.6);
+    this.fx.muzzle(_muz, W.cat === 'shotgun' ? 0.9 : 0.55, 0xffc070, true);
+    this.sfx.play('shot', null, 1, null, W.cat, W.sound && W.sound.pitch);
+    if (anyHit) {
+      this.hud.hitmarker(anyKill);
+      this.sfx.play(anyKill ? 'kill' : 'hit');
+      if (anyKill) { this.onKill && this.onKill(hitBot, headHit); }
+    }
+    this.applyRecoil(W);
+    this.shake = Math.min(1, this.shake + 0.1);
+  }
+
+  applyRecoil(W) {
+    this.recoilVelPitch += W.recoil.pitch * (0.8 + Math.random() * 0.5) * 9;
+    this.recoilVelYaw += (Math.random() - 0.5) * W.recoil.kick * 7;
+    this.spread = Math.min(W.spread.max, this.spread + W.spread.perShot);
     this.kick = 1;
     this.shake = Math.min(1, this.shake + 0.12);
+  }
+
+  fireProjectile(W) {
+    const cam = this.camera;
+    cam.getWorldDirection(_dir);
+    const origin = cam.position.clone().addScaledVector(_dir, 0.6);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(W.projectile === 'rocket' ? 0.12 : 0.09, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xff7030, emissiveIntensity: 1.4 })
+    );
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+    this.projectiles.push({
+      mesh,
+      pos: mesh.position,
+      vel: _dir.clone().multiplyScalar(W.projectile === 'rocket' ? 42 : 30).add(new THREE.Vector3(0, W.projectile === 'grenade' ? 3.2 : 0.6, 0)),
+      life: 4,
+      W,
+    });
+    this.fx.muzzle(origin, 0.9, 0xffa040, true);
+    this.sfx.play('shot', null, 1, null, 'heavy', 0.7);
+    this.shake = Math.min(1, this.shake + 0.35);
+  }
+
+  updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      if (p.W.projectile === 'grenade') p.vel.y -= 18 * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      let exploded = p.life <= 0;
+      // world hit
+      const dir = p.vel.clone().normalize();
+      if (rayWorld(this.world.colliders, p.pos, dir, 0.6) < 0.6) exploded = true;
+      // bot hit
+      for (const bot of this.bots.bots) {
+        if (bot.dead || bot.team === 'blue') continue;
+        if (p.pos.distanceTo(new THREE.Vector3(bot.pos.x, bot.pos.y + 1, bot.pos.z)) < 1.1) { exploded = true; break; }
+      }
+      if (exploded) {
+        this.explode(p.pos.clone(), p.W);
+        this.scene.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  explode(pos, W) {
+    this.fx.impact(pos, 0xffa040, 3.2);
+    this.fx.muzzle(pos, 3.6, 0xffb060, true);
+    this.sfx.play('explode');
+    const r = W.splash || 3.5;
+    this.shake = Math.min(1, this.shake + 0.8 * Math.max(0, 1 - pos.distanceTo(this.pos) / 20));
+    for (const bot of this.bots.bots) {
+      if (bot.dead || bot.team === 'blue') continue;
+      const d = pos.distanceTo(new THREE.Vector3(bot.pos.x, bot.pos.y + 1, bot.pos.z));
+      if (d < r) {
+        const dmg = Math.round((W.splashDmg || W.dmg) * (1 - d / r) + 10);
+        const killed = this.bots.damage(bot, dmg, false, this.pos);
+        if (killed) this.onKill && this.onKill(bot, false);
+      }
+    }
+    // self damage if you fire at your feet
+    const selfD = pos.distanceTo(new THREE.Vector3(this.pos.x, this.pos.y + 1, this.pos.z));
+    if (selfD < r * 0.75) this.takeDamage(Math.round((W.splashDmg || 60) * (1 - selfD / (r * 0.75)) * 0.5), pos);
   }
 
   takeDamage(dmg, fromPos) {
