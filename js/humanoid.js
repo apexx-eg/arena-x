@@ -1,10 +1,26 @@
 import * as THREE from 'three';
+import { buildBotGun } from './weapons.js';
 
-// ------------------------------------------------------------------
-// Stylized armoured soldier. Everything is procedural so phase 2 can
-// swap palettes, armour kits and weapons without new assets.
-// ------------------------------------------------------------------
-const CAP = (r, len, seg = 8) => new THREE.CapsuleGeometry(r, len, 4, seg);
+// ---------------------------------------------------------------------------
+// Stylised operator. Built from capsules, spheres and tapered cylinders so the
+// silhouette reads as a person at distance, never as a stack of boxes.
+// The API matches what bots.js and the menu expect:
+//   root, body, hips, torso, head, gun, muzzle, armL/R {shoulder, elbow},
+//   legL/R {hip, knee}, blob, materials, update(dt, state), dispose()
+// ---------------------------------------------------------------------------
+const cap = (r, len, seg = 12) => new THREE.CapsuleGeometry(r, len, 5, seg);
+const sph = (r, w = 14, h = 12) => new THREE.SphereGeometry(r, w, h);
+
+function mat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: opts.rough !== undefined ? opts.rough : 0.62,
+    metalness: opts.metal !== undefined ? opts.metal : 0.32,
+    emissive: opts.emissive !== undefined ? opts.emissive : 0x000000,
+    emissiveIntensity: opts.emissiveIntensity || 0,
+    toneMapped: opts.toneMapped !== false,
+  });
+}
 
 export function createSoldier(opts = {}) {
   const palette = opts.palette || {
@@ -12,137 +28,185 @@ export function createSoldier(opts = {}) {
     armorDark: 0x2b3743,
     accent: 0xff7a24,
     visor: 0xff9a3c,
-    metal: 0x74879a,
+    metal: 0x8ea0b0,
     cloth: 0x33465a,
   };
 
-  const matArmor = new THREE.MeshStandardMaterial({ color: palette.armor, roughness: 0.62, metalness: 0.35, flatShading: false });
-  const matDark = new THREE.MeshStandardMaterial({ color: palette.armorDark, roughness: 0.75, metalness: 0.28 });
-  const matMetal = new THREE.MeshStandardMaterial({ color: palette.metal, roughness: 0.38, metalness: 0.85 });
-  const matAccent = new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 0.5, metalness: 0.3, emissive: palette.accent, emissiveIntensity: 0.35 });
-  const matVisor = new THREE.MeshStandardMaterial({ color: palette.visor, emissive: palette.visor, emissiveIntensity: 2.2, roughness: 0.25, metalness: 0.1, toneMapped: false });
-  const matCloth = new THREE.MeshStandardMaterial({ color: palette.cloth, roughness: 0.95, metalness: 0.02 });
+  const mArmor = mat(palette.armor, { rough: 0.55, metal: 0.4 });
+  const mDark = mat(palette.armorDark, { rough: 0.7, metal: 0.3 });
+  const mCloth = mat(palette.cloth, { rough: 0.95, metal: 0.02 });
+  const mMetal = mat(palette.metal, { rough: 0.35, metal: 0.85 });
+  const mAccent = mat(palette.accent, { rough: 0.45, metal: 0.3, emissive: palette.accent, emissiveIntensity: 0.45 });
+  const mVisor = mat(palette.visor, { rough: 0.2, metal: 0.1, emissive: palette.visor, emissiveIntensity: 2.4, toneMapped: false });
 
   const root = new THREE.Group();
-  const body = new THREE.Group();       // everything above the feet, for death tilt
+  const body = new THREE.Group();     // everything above the feet
   root.add(body);
 
-  // ---------------- hips ----------------
+  // ---------------------------------------------------------------- hips
   const hips = new THREE.Group();
-  hips.position.y = 0.94;
+  hips.position.y = 0.95;
   body.add(hips);
 
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.2, 0.24), matDark);
-  pelvis.geometry.translate(0, 0.02, 0);
+  const pelvis = new THREE.Mesh(cap(0.135, 0.1, 12), mCloth);
+  pelvis.scale.set(1.25, 1, 0.85);
+  pelvis.position.y = 0.02;
   hips.add(pelvis);
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.07, 0.27), matMetal);
-  belt.position.y = 0.11;
-  hips.add(belt);
-  const beltGlow = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), matAccent);
-  beltGlow.position.set(0, 0.11, 0.14);
-  hips.add(beltGlow);
 
-  // ---------------- torso ----------------
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.075, 16), mDark);
+  belt.scale.set(1.05, 1, 0.82);
+  belt.position.y = 0.12;
+  hips.add(belt);
+  const buckle = new THREE.Mesh(sph(0.032, 10, 8), mMetal);
+  buckle.position.set(0, 0.12, 0.15);
+  hips.add(buckle);
+
+  // pouches on the belt
+  for (const x of [-0.13, 0.13]) {
+    const pouch = new THREE.Mesh(cap(0.045, 0.06, 8), mDark);
+    pouch.scale.set(1, 1, 0.7);
+    pouch.position.set(x, 0.08, 0.1);
+    hips.add(pouch);
+  }
+  // thigh holster
+  const holster = new THREE.Mesh(cap(0.05, 0.1, 8), mDark);
+  holster.scale.set(0.9, 1, 0.7);
+  holster.position.set(0.16, -0.1, 0.06);
+  hips.add(holster);
+
+  // ---------------------------------------------------------------- torso
   const torso = new THREE.Group();
-  torso.position.y = 0.14;
+  torso.position.y = 0.16;
   hips.add(torso);
 
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.185, 0.46, 8), matArmor);
-  chest.position.y = 0.23;
-  chest.rotation.y = Math.PI / 8;
+  // smooth chest: a scaled capsule, wider at the shoulders
+  const chest = new THREE.Mesh(cap(0.155, 0.26, 14), mArmor);
+  chest.scale.set(1.22, 1, 0.82);
+  chest.position.y = 0.22;
   torso.add(chest);
 
-  const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.1), matDark);
-  chestPlate.position.set(0, 0.26, 0.15);
-  torso.add(chestPlate);
+  // abdominal plate
+  const abs = new THREE.Mesh(cap(0.125, 0.1, 12), mCloth);
+  abs.scale.set(1.1, 1, 0.78);
+  abs.position.y = 0.03;
+  torso.add(abs);
 
-  const chestGlow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.02), matAccent);
-  chestGlow.position.set(0, 0.34, 0.21);
-  torso.add(chestGlow);
+  // chest rig plate (rounded, not a slab)
+  const plate = new THREE.Mesh(sph(0.14, 16, 12), mDark);
+  plate.scale.set(0.94, 0.78, 0.34);
+  plate.position.set(0, 0.27, 0.085);
+  torso.add(plate);
+  const plateGlow = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.018, 0.02), mAccent);
+  plateGlow.position.set(0, 0.33, 0.185);
+  torso.add(plateGlow);
 
-  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.14), matCloth);
-  backpack.position.set(0, 0.25, -0.19);
-  torso.add(backpack);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 6), matMetal);
-  tank.position.set(0.09, 0.26, -0.24);
-  torso.add(tank);
-  const tank2 = tank.clone();
-  tank2.position.x = -0.09;
-  torso.add(tank2);
+  // pouches on the chest
+  for (const x of [-0.09, 0.09]) {
+    const p = new THREE.Mesh(cap(0.04, 0.055, 8), mDark);
+    p.scale.set(1, 1, 0.6);
+    p.position.set(x, 0.16, 0.135);
+    torso.add(p);
+  }
+
+  // backpack
+  const pack = new THREE.Mesh(cap(0.115, 0.16, 10), mCloth);
+  pack.scale.set(1.1, 1, 0.62);
+  pack.position.set(0, 0.26, -0.16);
+  torso.add(pack);
+  for (const x of [-0.07, 0.07]) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.2, 10), mMetal);
+    tank.position.set(x, 0.28, -0.24);
+    torso.add(tank);
+    const valve = new THREE.Mesh(sph(0.028, 8, 6), mAccent);
+    valve.position.set(x, 0.39, -0.24);
+    torso.add(valve);
+  }
 
   // collar / neck
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.09, 8), matDark);
-  neck.position.y = 0.48;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.07, 14), mDark);
+  collar.position.y = 0.45;
+  torso.add(collar);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.08, 10), mCloth);
+  neck.position.y = 0.5;
   torso.add(neck);
 
-  // shoulder pads
-  const padGeo = new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  const padL = new THREE.Mesh(padGeo, matArmor);
-  padL.position.set(-0.25, 0.41, 0);
-  padL.scale.set(1, 0.9, 1.1);
-  torso.add(padL);
-  const padR = padL.clone();
-  padR.position.x = 0.25;
-  torso.add(padR);
-  const padGlowL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.16), matAccent);
-  padGlowL.position.set(-0.35, 0.4, 0);
-  torso.add(padGlowL);
-  const padGlowR = padGlowL.clone();
-  padGlowR.position.x = 0.35;
-  torso.add(padGlowR);
+  // shoulder armour: domes that sit over the joint
+  for (const side of [-1, 1]) {
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mArmor);
+    pad.position.set(0.215 * side, 0.38, 0);
+    pad.scale.set(1.15, 0.95, 1.15);
+    torso.add(pad);
+    const trim = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.012, 6, 16), mAccent);
+    trim.position.set(0.215 * side, 0.36, 0);
+    trim.rotation.x = Math.PI / 2;
+    torso.add(trim);
+  }
 
-  // ---------------- head ----------------
+  // ---------------------------------------------------------------- head
   const head = new THREE.Group();
-  head.position.y = 0.53;
+  head.position.y = 0.55;
   torso.add(head);
 
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), matDark);
+  const skull = new THREE.Mesh(sph(0.098, 16, 14), mDark);
   skull.scale.set(1, 1.08, 1.02);
   head.add(skull);
 
-  const helmet = new THREE.Mesh(
-    new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), matArmor);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.112, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), mArmor);
   helmet.position.y = 0.012;
-  helmet.scale.set(1, 1.06, 1.04);
+  helmet.scale.set(1.04, 1.08, 1.06);
   head.add(helmet);
 
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.142, 0.028, 12), matMetal);
-  brim.position.y = 0.038;
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.014, 6, 20), mMetal);
+  brim.rotation.x = Math.PI / 2;
+  brim.position.y = 0.026;
   head.add(brim);
 
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.055, 0.03), matVisor);
-  visor.position.set(0, -0.005, 0.104);
-  visor.rotation.x = -0.06;
+  // visor: a band of sphere, emissive, wrapping the face
+  const visor = new THREE.Mesh(
+    new THREE.SphereGeometry(0.101, 18, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.42, Math.PI * 0.2),
+    mVisor
+  );
+  visor.scale.set(1.02, 1.06, 1.04);
   head.add(visor);
+  const visorFrame = new THREE.Mesh(new THREE.TorusGeometry(0.099, 0.009, 6, 18, Math.PI * 0.9), mDark);
+  visorFrame.rotation.set(Math.PI / 2, 0, Math.PI * 0.55);
+  visorFrame.position.y = -0.008;
+  head.add(visorFrame);
 
-  const chin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.06), matDark);
-  chin.position.set(0, -0.062, 0.075);
+  const chin = new THREE.Mesh(cap(0.055, 0.02, 10), mDark);
+  chin.scale.set(1.1, 1, 0.9);
+  chin.position.set(0, -0.062, 0.055);
   head.add(chin);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.12, 6), mMetal);
+  antenna.position.set(0.085, 0.07, -0.03);
+  antenna.rotation.z = -0.25;
+  head.add(antenna);
 
-  // ---------------- arms ----------------
+  // ---------------------------------------------------------------- arms
   function makeArm(side) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(0.235 * side, 0.4, 0);
+    shoulder.position.set(0.225 * side, 0.37, 0);
     torso.add(shoulder);
 
-    const upper = new THREE.Mesh(CAP(0.062, 0.17), matCloth);
-    upper.position.y = -0.12;
+    const upper = new THREE.Mesh(cap(0.052, 0.15, 10), mCloth);
+    upper.position.y = -0.1;
     shoulder.add(upper);
 
     const elbow = new THREE.Group();
-    elbow.position.y = -0.235;
+    elbow.position.y = -0.215;
     shoulder.add(elbow);
 
-    const fore = new THREE.Mesh(CAP(0.055, 0.16), matArmor);
-    fore.position.y = -0.1;
+    const fore = new THREE.Mesh(cap(0.046, 0.14, 10), mArmor);
+    fore.position.y = -0.095;
     elbow.add(fore);
-
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.11), matDark);
-    guard.position.set(0, -0.05, 0.01);
+    const guard = new THREE.Mesh(cap(0.05, 0.05, 10), mDark);
+    guard.scale.set(1.05, 1, 1.05);
+    guard.position.set(0, -0.045, 0.012);
     elbow.add(guard);
 
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.075), matDark);
-    hand.position.y = -0.2;
+    const hand = new THREE.Mesh(sph(0.048, 10, 8), mDark);
+    hand.scale.set(0.85, 1.1, 0.9);
+    hand.position.y = -0.19;
     elbow.add(hand);
 
     return { shoulder, elbow, hand };
@@ -150,30 +214,31 @@ export function createSoldier(opts = {}) {
   const armL = makeArm(-1);
   const armR = makeArm(1);
 
-  // ---------------- legs ----------------
+  // ---------------------------------------------------------------- legs
   function makeLeg(side) {
     const hip = new THREE.Group();
-    hip.position.set(0.115 * side, -0.02, 0);
+    hip.position.set(0.105 * side, -0.03, 0);
     hips.add(hip);
 
-    const thigh = new THREE.Mesh(CAP(0.082, 0.22), matCloth);
-    thigh.position.y = -0.14;
+    const thigh = new THREE.Mesh(cap(0.072, 0.2, 10), mCloth);
+    thigh.position.y = -0.13;
     hip.add(thigh);
 
     const knee = new THREE.Group();
-    knee.position.y = -0.29;
+    knee.position.y = -0.28;
     hip.add(knee);
 
-    const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), matArmor);
-    kneePad.scale.set(1, 0.9, 1);
+    const kneePad = new THREE.Mesh(sph(0.062, 10, 8), mArmor);
+    kneePad.scale.set(1, 0.85, 0.9);
     knee.add(kneePad);
 
-    const shin = new THREE.Mesh(CAP(0.068, 0.24), matArmor);
-    shin.position.y = -0.15;
+    const shin = new THREE.Mesh(cap(0.058, 0.22, 10), mArmor);
+    shin.position.y = -0.14;
     knee.add(shin);
 
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.1, 0.24), matDark);
-    boot.position.set(0, -0.31, 0.035);
+    const boot = new THREE.Mesh(cap(0.058, 0.1, 10), mDark);
+    boot.scale.set(1.1, 0.85, 1.5);
+    boot.position.set(0, -0.3, 0.035);
     knee.add(boot);
 
     return { hip, knee, boot };
@@ -181,68 +246,46 @@ export function createSoldier(opts = {}) {
   const legL = makeLeg(-1);
   const legR = makeLeg(1);
 
-  // ---------------- weapon ----------------
-  const gun = new THREE.Group();
-  gun.position.set(0.12, 0.2, 0.26);
+  // ---------------------------------------------------------------- weapon
+  const gunRig = buildBotGun();
+  const gun = gunRig.group;
+  gun.position.set(0.1, 0.16, 0.24);
+  gun.rotation.set(0, 0, 0);
   torso.add(gun);
+  const muzzle = gunRig.muzzle;
 
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.34), matDark);
-  gun.add(receiver);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 8), matMetal);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.z = 0.28;
-  gun.add(barrel);
-  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.08), matMetal);
-  mag.position.set(0, -0.11, 0.02);
-  mag.rotation.x = 0.16;
-  gun.add(mag);
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.16), matDark);
-  stock.position.z = -0.22;
-  gun.add(stock);
-  const sight = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.07), matMetal);
-  sight.position.set(0, 0.07, 0.04);
-  gun.add(sight);
-  const gunGlow = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.012, 0.09), matAccent);
-  gunGlow.position.set(0, 0.02, -0.02);
-  gun.add(gunGlow);
-
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0, 0.42);
-  gun.add(muzzle);
-
-  // ---------------- shadow blob ----------------
+  // ---------------------------------------------------------------- shadow
   const shadowMat = new THREE.MeshBasicMaterial({
-    map: opts.shadowMap || null, transparent: true, depthWrite: false, color: 0x000000, opacity: 0.55,
+    map: opts.shadowMap || null, transparent: true, depthWrite: false, color: 0x000000, opacity: 0.5,
   });
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), shadowMat);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), shadowMat);
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.02;
   blob.renderOrder = 1;
   root.add(blob);
 
-  root.traverse(o => { if (o.isMesh && o !== blob) { o.castShadow = false; o.receiveShadow = false; } });
+  root.traverse((o) => { if (o.isMesh && o !== blob) { o.castShadow = false; o.receiveShadow = false; } });
 
-  // ---------------- animation ----------------
+  // ---------------------------------------------------------------- animation
   let phase = Math.random() * 6.28;
   const api = {
-    root, body, hips, torso, head, muzzle, gun, blob,
-    armL, armR, legL, legR,
-    materials: { matArmor, matDark, matMetal, matAccent, matVisor, matCloth },
+    root, body, hips, torso, head, muzzle, gun, blob, armL, armR, legL, legR,
+    materials: { mArmor, mDark, mMetal, mAccent, mVisor, mCloth },
     speedFactor: 0,
-    update(dt, st) {
+    update(dt, st = {}) {
       const speed = st.speed || 0;
       const aiming = !!st.aiming;
       const dead = !!st.dead;
+      const t = performance.now() * 0.001;
 
       const targetF = Math.min(1, speed / 4.2);
       api.speedFactor += (targetF - api.speedFactor) * Math.min(1, dt * 8);
       const sf = api.speedFactor;
-
-      phase += dt * (2.1 + speed * 1.35);
+      phase += dt * (2.2 + speed * 1.35);
 
       if (dead) {
-        const t = Math.min(1, (st.deadTime || 0) / 0.6);
-        const e = 1 - Math.pow(1 - t, 3);
+        const k = Math.min(1, (st.deadTime || 0) / 0.6);
+        const e = 1 - Math.pow(1 - k, 3);
         body.rotation.x = -e * Math.PI * 0.48;
         body.position.y = -e * 0.55;
         legL.hip.rotation.x = -e * 0.5;
@@ -252,69 +295,78 @@ export function createSoldier(opts = {}) {
         armL.shoulder.rotation.x = -e * 1.2;
         armR.shoulder.rotation.x = -e * 0.9;
         gun.rotation.x = -e * 0.6;
-        blob.material.opacity = 0.55 * (1 - e * 0.8);
+        blob.material.opacity = 0.5 * (1 - e * 0.8);
         return;
       }
 
       body.rotation.x = 0;
       body.position.y = 0;
-      blob.material.opacity = 0.55;
+      blob.material.opacity = 0.5;
 
-      // walk cycle
+      // ---- walk / run cycle ----
       const swing = 0.62 * sf;
       legL.hip.rotation.x = Math.sin(phase) * swing;
       legR.hip.rotation.x = -Math.sin(phase) * swing;
       legL.knee.rotation.x = Math.max(0, -Math.sin(phase + 0.5)) * 0.95 * sf;
       legR.knee.rotation.x = Math.max(0, -Math.sin(phase + Math.PI + 0.5)) * 0.95 * sf;
 
-      // hips bob + sway
-      const bob = Math.abs(Math.sin(phase)) * 0.035 * sf;
-      hips.position.y = 0.94 + bob;
-      hips.rotation.z = Math.sin(phase) * 0.035 * sf;
-      torso.rotation.y = -Math.sin(phase) * 0.06 * sf;
+      const bob = Math.abs(Math.sin(phase)) * 0.03 * sf;
+      hips.position.y = 0.95 + bob;
+      hips.rotation.z = Math.sin(phase) * 0.03 * sf;
+      hips.rotation.y = Math.sin(phase) * 0.05 * sf;
+      torso.rotation.y = -Math.sin(phase) * 0.07 * sf;
 
-      // breathing when idle
+      // ---- idle breathing ----
       const idle = 1 - sf;
-      torso.position.y = 0.14 + Math.sin(performance.now() * 0.0016) * 0.006 * idle;
-      torso.rotation.x = 0.06 * sf + Math.sin(performance.now() * 0.0016) * 0.012 * idle;
+      torso.position.y = 0.16 + Math.sin(t * 1.7) * 0.006 * idle;
+      torso.rotation.x = 0.05 * sf + Math.sin(t * 1.7) * 0.012 * idle;
 
-      // arms: aiming pose vs relaxed
+      // ---- arms ----
       const aimBlend = aiming ? 1 : 0;
-      const aimArm = -1.42, aimElbow = -0.62;
-      const relaxArm = 0.15 + Math.sin(phase) * 0.3 * sf;
-      armR.shoulder.rotation.x = THREE.MathUtils.lerp(relaxArm, aimArm, aimBlend);
-      armR.shoulder.rotation.y = THREE.MathUtils.lerp(0.08, -0.12, aimBlend);
-      armR.elbow.rotation.x = THREE.MathUtils.lerp(-0.35, aimElbow, aimBlend);
-      armL.shoulder.rotation.x = THREE.MathUtils.lerp(-relaxArm * 0.8, aimArm + 0.1, aimBlend);
-      armL.shoulder.rotation.y = THREE.MathUtils.lerp(-0.08, 0.42, aimBlend);
-      armL.elbow.rotation.x = THREE.MathUtils.lerp(-0.35, aimElbow + 0.18, aimBlend);
+      // right hand on the grip, left hand out on the handguard
+      armR.shoulder.rotation.x = THREE.MathUtils.lerp(0.22 + Math.sin(phase) * 0.3 * sf, -1.16, aimBlend);
+      armR.shoulder.rotation.y = THREE.MathUtils.lerp(0.1, -0.16, aimBlend);
+      armR.shoulder.rotation.z = THREE.MathUtils.lerp(0.06, 0.18, aimBlend);
+      armR.elbow.rotation.x = THREE.MathUtils.lerp(-0.3, -0.95, aimBlend);
+      armL.shoulder.rotation.x = THREE.MathUtils.lerp(-(0.22 + Math.sin(phase) * 0.3 * sf) * 0.85, -1.3, aimBlend);
+      armL.shoulder.rotation.y = THREE.MathUtils.lerp(-0.08, 0.34, aimBlend);
+      armL.shoulder.rotation.z = THREE.MathUtils.lerp(-0.06, -0.22, aimBlend);
+      armL.elbow.rotation.x = THREE.MathUtils.lerp(-0.3, -1.05, aimBlend);
 
-      // head look
-      head.rotation.x = THREE.MathUtils.clamp(-(st.aimPitch || 0), -0.5, 0.5);
+      // gun follows the hands: lowered when walking, shouldered when aiming
+      gun.position.set(
+        THREE.MathUtils.lerp(0.16, 0.08, aimBlend),
+        THREE.MathUtils.lerp(0.1, 0.2, aimBlend),
+        THREE.MathUtils.lerp(0.22, 0.3, aimBlend)
+      );
+      gun.rotation.set(
+        THREE.MathUtils.lerp(0.5, 0.0, aimBlend),
+        THREE.MathUtils.lerp(-0.35, 0.0, aimBlend),
+        THREE.MathUtils.lerp(0.35, 0.0, aimBlend)
+      );
 
-      // recoil kick
+      head.rotation.x = THREE.MathUtils.clamp(-(st.aimPitch || 0), -0.5, 0.5) * (aiming ? 1 : 0.4);
+      head.rotation.y = Math.sin(t * 0.6) * 0.06 * idle;
+
       const kick = st.kick || 0;
-      gun.position.z = 0.26 - kick * 0.055;
-      gun.rotation.x = kick * 0.22;
-      torso.rotation.x += kick * 0.05;
+      gun.position.z -= kick * 0.05;
+      gun.rotation.x += kick * 0.18;
+      torso.rotation.x += kick * 0.04;
 
-      // hit flash
       const flash = st.hitFlash || 0;
       if (flash > 0) {
-        matArmor.emissive.setHex(0xff5a3c);
-        matArmor.emissiveIntensity = flash * 1.4;
-        matDark.emissive.setHex(0xff5a3c);
-        matDark.emissiveIntensity = flash * 1.0;
+        mArmor.emissive.setHex(0xff5a3c);
+        mArmor.emissiveIntensity = flash * 1.3;
+        mCloth.emissive.setHex(0xff5a3c);
+        mCloth.emissiveIntensity = flash * 0.8;
       } else {
-        matArmor.emissiveIntensity = 0;
-        matDark.emissiveIntensity = 0;
+        mArmor.emissiveIntensity = 0;
+        mCloth.emissiveIntensity = 0;
       }
     },
     dispose() {
-      root.traverse(o => {
-        if (o.isMesh) { o.geometry.dispose(); }
-      });
-      Object.values(matArmor && api.materials).forEach(m => m.dispose && m.dispose());
+      root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+      [mArmor, mDark, mMetal, mAccent, mVisor, mCloth].forEach((m) => m.dispose && m.dispose());
       shadowMat.dispose();
     },
   };
