@@ -1,25 +1,28 @@
-// Keyboard + mouse + touch. Everything normalised into one small state object.
+// Keyboard + mouse + touch, all normalised into one small state object.
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
     this.keys = new Set();
     this.fireHeld = false;
+    this.firePressed = false;
+    this.aimHeld = false;
     this.jumpQueued = false;
     this.reloadQueued = false;
+    this.slotRequest = undefined;
+    this.nextWeapon = false;
     this.lookX = 0;
     this.lookY = 0;
-    this.moveX = 0;      // strafe (-1..1)
-    this.moveZ = 0;      // forward (-1..1)
+    this.moveX = 0;
+    this.moveZ = 0;
     this.sprint = false;
     this.locked = false;
     this.hadLock = false;
     this.touchMode = false;
     this.enabled = false;
-    this.onFirstInteract = null;
+    this.onLockChange = null;
 
-    this.stick = { active: false, id: -1, cx: 0, cy: 0, dx: 0, dy: 0 };
+    this.stick = { active: false, id: -1, cx: 0, cy: 0 };
     this.lookTouch = { id: -1, x: 0, y: 0 };
-    this.fireTouchId = -1;
 
     this._bindKeyboard();
     this._bindMouse();
@@ -29,35 +32,39 @@ export class Input {
   _bindKeyboard() {
     addEventListener('keydown', (e) => {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'Space') this.jumpQueued = true;
       if (e.code === 'KeyR') this.reloadQueued = true;
+      if (e.code === 'KeyQ') this.nextWeapon = true;
+      if (e.code === 'Digit1') this.slotRequest = 0;
+      if (e.code === 'Digit2') this.slotRequest = 1;
+      if (e.code === 'Digit3') this.slotRequest = 2;
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => { this.keys.clear(); this.fireHeld = false; });
   }
 
   _bindMouse() {
     this.canvas.addEventListener('mousedown', (e) => {
       if (this.touchMode) return;
       if (!this.locked) this.requestLock();
-      if (e.button === 0) this.fireHeld = true;
+      if (e.button === 0) { this.fireHeld = true; this.firePressed = true; }
+      if (e.button === 2) this.aimHeld = true;
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.fireHeld = false;
+      if (e.button === 2) this.aimHeld = false;
     });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
       if (this.locked) this.hadLock = true;
       if (this.onLockChange) this.onLockChange(this.locked);
     });
     addEventListener('mousemove', (e) => {
-      // with pointer lock the cursor is captured; without it we still follow
-      // movement while the pointer is over the game
-      if (this.locked) {
-        this.lookX += e.movementX;
-        this.lookY += e.movementY;
-      } else if (this.enabled && e.target === this.canvas) {
+      if (!this.enabled) return;
+      if (this.locked || e.target === this.canvas) {
         this.lookX += e.movementX;
         this.lookY += e.movementY;
       }
@@ -68,8 +75,6 @@ export class Input {
     const isCoarse = matchMedia('(pointer: coarse)').matches;
     const hasHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
     const isSmall = Math.min(innerWidth, innerHeight) < 560;
-    // phones and tablets: a coarse pointer, or a phone-sized frame on a device
-    // that has no real mouse (emulators and in-app webviews under-report touch).
     this.touchMode = isCoarse || (isSmall && !hasHover);
     if (!this.touchMode) return;
     const layer = document.getElementById('touch');
@@ -83,6 +88,8 @@ export class Input {
     const btnFire = document.getElementById('btnFire');
     const btnJump = document.getElementById('btnJump');
     const btnReload = document.getElementById('btnReload');
+    const btnAim = document.getElementById('btnAim');
+    const btnSwap = document.getElementById('btnSwap');
     const R = 56;
 
     const setStick = (x, y) => {
@@ -142,6 +149,7 @@ export class Input {
     lookZone.addEventListener('pointercancel', endLook);
 
     const hold = (el, onDown, onUp) => {
+      if (!el) return;
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault(); e.stopPropagation();
         el.classList.add('act');
@@ -158,9 +166,11 @@ export class Input {
       el.addEventListener('pointerleave', up);
     };
 
-    hold(btnFire, () => { this.fireHeld = true; }, () => { this.fireHeld = false; });
+    hold(btnFire, () => { this.fireHeld = true; this.firePressed = true; }, () => { this.fireHeld = false; });
     hold(btnJump, () => { this.jumpQueued = true; });
     hold(btnReload, () => { this.reloadQueued = true; });
+    hold(btnAim, () => { this.aimHeld = true; }, () => { this.aimHeld = false; });
+    hold(btnSwap, () => { this.nextWeapon = true; });
   }
 
   requestLock() {
@@ -173,7 +183,6 @@ export class Input {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
-  // called once per frame
   sample() {
     if (!this.touchMode) {
       const k = this.keys;
@@ -184,22 +193,28 @@ export class Input {
       if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
       this.moveX = mx; this.moveZ = mz;
       this.sprint = k.has('ShiftLeft') || k.has('ShiftRight');
-      if (k.has('KeyR')) this.reloadQueued = true;
     } else {
       this.sprint = Math.hypot(this.moveX, this.moveZ) > 0.92;
     }
     const lx = this.lookX, ly = this.lookY;
     this.lookX = 0; this.lookY = 0;
     const j = this.jumpQueued, r = this.reloadQueued;
+    const slot = this.slotRequest, next = this.nextWeapon;
     this.jumpQueued = false;
     this.reloadQueued = false;
-    return { lookX: lx, lookY: ly, jump: j, reload: r };
+    this.slotRequest = undefined;
+    this.nextWeapon = false;
+    return { lookX: lx, lookY: ly, jump: j, reload: r, slot, nextWeapon: next, aim: this.aimHeld };
   }
 
   reset() {
     this.keys.clear();
     this.fireHeld = false;
+    this.firePressed = false;
+    this.aimHeld = false;
     this.moveX = this.moveZ = 0;
     this.lookX = this.lookY = 0;
+    this.slotRequest = undefined;
+    this.nextWeapon = false;
   }
 }
