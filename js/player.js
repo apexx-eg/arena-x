@@ -334,7 +334,7 @@ export class Player {
 
     // ---------- fire ----------
     const rpmDelay = 60 / W.rpm;
-    if (this.input.fireHeld && state.playing) {
+    if (this.input.fireHeld && state.mode === 'playing') {
       if (this.reloading) { /* wait */ }
       else if (this.mag <= 0) {
         if (performance.now() / 1000 - this.lastShot > 0.35) {
