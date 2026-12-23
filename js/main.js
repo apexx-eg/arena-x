@@ -10,7 +10,9 @@ import { Input } from './input.js';
 import { Hud } from './hud.js';
 
 const canvas = document.getElementById('gl');
-const isMobile = matchMedia('(pointer: coarse)').matches;
+const isMobile = matchMedia('(pointer: coarse)').matches
+  || (Math.min(innerWidth, innerHeight) < 560
+      && !matchMedia('(hover: hover) and (pointer: fine)').matches);
 
 // ---------------------------------------------------------------- renderer
 const renderer = new THREE.WebGLRenderer({

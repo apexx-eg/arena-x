@@ -66,10 +66,15 @@ export class Input {
 
   _bindTouch() {
     const isCoarse = matchMedia('(pointer: coarse)').matches;
-    const hasTouch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
-    const isSmall = Math.min(innerWidth, innerHeight) < 820;
-    this.touchMode = isCoarse || (hasTouch && isSmall);
+    const hasHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const isSmall = Math.min(innerWidth, innerHeight) < 560;
+    // phones and tablets: a coarse pointer, or a phone-sized frame on a device
+    // that has no real mouse (emulators and in-app webviews under-report touch).
+    this.touchMode = isCoarse || (isSmall && !hasHover);
     if (!this.touchMode) return;
+    const layer = document.getElementById('touch');
+    if (layer) layer.classList.add('on');
+    document.body.classList.add('touch');
 
     const stickZone = document.getElementById('stickZone');
     const lookZone = document.getElementById('lookZone');

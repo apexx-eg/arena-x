@@ -91,7 +91,13 @@ function makeViewGun() {
   muzzle.position.set(0, 0.022, 0.6);
   g.add(muzzle);
 
-  return { group: g, muzzle, materials: { matGlow } };
+  // the gun is modelled barrel-towards +z; the view camera looks down -z,
+  // so flip it: the muzzle then points away from the player.
+  g.rotation.y = Math.PI;
+  const holder = new THREE.Group();
+  holder.add(g);
+
+  return { group: holder, muzzle, materials: { matGlow } };
 }
 
 export class Player {
@@ -176,17 +182,19 @@ export class Player {
 
   // keep the weapon readable in both portrait and landscape
   layoutViewmodel(aspect) {
-    const vHalf = Math.tan((this.viewCam.fov * Math.PI) / 360) * 0.42;
-    const hHalf = vHalf * aspect;
+    const portrait = aspect < 1.0;
     const narrow = aspect < 1.15;
-    const z = narrow ? -0.5 : -0.4;
+    const z = portrait ? -0.62 : -0.54;
     const vH = Math.tan((this.viewCam.fov * Math.PI) / 360) * Math.abs(z);
     const hH = vH * aspect;
-    const x = Math.min(0.22, hH * (narrow ? 0.46 : 0.46));
-    const y = -vH * (narrow ? 0.58 : 0.58);
+    // sit the gun in the lower-right corner; pull it in when the frame is narrow
+    const x = hH * (portrait ? 0.70 : 0.56);
+    const y = -vH * (portrait ? 0.42 : 0.48);
     this.viewBase.set(x, y, z);
-    const s = narrow ? 0.36 : 0.5;
+    const s = portrait ? 0.40 : 0.46;
     this.viewGun.scale.setScalar(s);
+    this.viewPortrait = portrait;
+    this.viewNarrow = narrow;
   }
 
   get speed2D() { return Math.hypot(this.vel.x, this.vel.z); }
@@ -402,9 +410,9 @@ export class Player {
       this.viewBase.z + this.kick * 0.055
     );
     g.rotation.set(
-      this.kick * 0.16 + reloadDip * 0.9 + 0.05,
-      -0.24 - this.swayX * 1.6,
-      reloadRoll - this.swayX * 0.8 + 0.06
+      this.kick * 0.16 + reloadDip * 0.9 - 0.02,
+      0.16 - this.swayX * 1.6,
+      reloadRoll - this.swayX * 0.8 + 0.03
     );
   }
 
