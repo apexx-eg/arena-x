@@ -327,4 +327,4 @@ requestAnimationFrame(loop);
 setTimeout(() => el.loading.classList.add('hide'), 350);
 
 // expose a tiny debug handle for automated checks
-window.__game = { state, player, bots, world, camera, renderer, scene, fx, THREE };
+window.__game = { state, player, bots, world, camera, renderer, scene, fx, input, hud, THREE };
