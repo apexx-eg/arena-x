@@ -52,12 +52,12 @@ function bannerTexture() {
   c.width = 256; c.height = 512;
   const x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, '#1d2a38'); g.addColorStop(1, '#101820');
+  g.addColorStop(0, '#2a3b4d'); g.addColorStop(1, '#16202a');
   x.fillStyle = g; x.fillRect(0, 0, 256, 512);
   x.strokeStyle = 'rgba(255,154,60,.55)'; x.lineWidth = 6;
   x.strokeRect(14, 14, 228, 484);
-  x.fillStyle = '#ff9a3c';
-  x.font = 'bold 96px Cairo, sans-serif';
+  x.fillStyle = '#ffb066';
+  x.font = 'bold 104px Cairo, sans-serif';
   x.textAlign = 'center';
   x.fillText('AX', 128, 210);
   x.fillStyle = 'rgba(220,235,245,.85)';
@@ -213,6 +213,20 @@ export function buildWorld(scene, renderer) {
   add(wallBoxes, -11, 0, 21, 8, 1.1, 1.0, true, 3);
   add(wallBoxes, -2, 0, -22, 10, 1.1, 1.0, true, 3);
 
+  // ---------------- southern approach cover ----------------
+  add(wallBoxes, -6.5, 0, 24.5, 5.2, 1.15, 0.9, true, 3);
+  add(wallBoxes, 7.5, 0, 20.5, 4.4, 1.15, 0.9, true, 3);
+  add(wallBoxes, 15.5, 0, 25.5, 0.9, 1.15, 5.0, true, 3);
+  add(wallBoxes, -14, 0, 14.5, 0.9, 1.15, 6.0, true, 3);
+  add(wallBoxes, 4, 0, 10.5, 0.9, 1.15, 5.5, true, 3);
+  add(wallBoxes, -19, 0, 6, 6.0, 1.15, 0.9, true, 3);
+
+  // painted floor markings
+  add(hazardBoxes, 0, 0.01, 18, 5.0, 0.02, 1.1, false, 1.6);
+  add(hazardBoxes, -11, 0.01, 11, 4.0, 0.02, 1.0, false, 1.6);
+  add(hazardBoxes, 12, 0.01, 2, 1.0, 0.02, 4.0, false, 1.6);
+  add(hazardBoxes, -18, 0.01, -8, 1.0, 0.02, 4.5, false, 1.6);
+
   // ---------------- pillars ----------------
   const pillarPos = [[-14, 12], [14, -12], [-15, -14], [16, 16], [26, -24], [-26, 24]];
   for (const [px, pz] of pillarPos) {
@@ -241,6 +255,26 @@ export function buildWorld(scene, renderer) {
     if (Math.random() > 0.55) add(crateBoxes, cx + 0.12, s, cz - 0.08, s * 0.9, s * 0.9, s * 0.9, true, s);
   }
 
+  // ---------------- barrels (rust accents) ----------------
+  const barrelGeoms = [];
+  const barrelSpots = [
+    [-6.2, 8.6], [-6.6, 9.9], [8.6, -6.4], [9.4, -7.2], [-17, 21.5], [-16.2, 22.8],
+    [22.5, 23.6], [23.4, 22.4], [-25.5, 27], [6.8, 27.5], [26.5, -7.5], [-27, -25],
+    [15.5, -25.5], [29, 3.5], [-4.5, 29.5], [11.5, 15.4],
+  ];
+  for (const [bx, bz] of barrelSpots) {
+    const g = new THREE.CylinderGeometry(0.36, 0.36, 1.05, 10, 1).toNonIndexed();
+    g.translate(bx, 0.525, bz);
+    barrelGeoms.push(g);
+    colliders.push({ minX: bx - 0.34, maxX: bx + 0.34, minY: 0, maxY: 1.05, minZ: bz - 0.34, maxZ: bz + 0.34 });
+  }
+
+  // ---------------- cargo containers (landmarks) ----------------
+  add(metalBoxes, -15, 0, 22.5, 6.4, 2.7, 2.6, true, 4);
+  add(hazardBoxes, -15, 2.7, 22.5, 6.4, 0.12, 0.12, false, 1.4);
+  add(metalBoxes, 21, 0, -20, 2.6, 2.7, 6.4, true, 4);
+  add(hazardBoxes, 21, 2.7, -20, 0.12, 0.12, 6.4, false, 1.4);
+
   // ---------------- build merged meshes ----------------
   const meshes = [];
   const mk = (geoms, mat) => {
@@ -254,6 +288,11 @@ export function buildWorld(scene, renderer) {
   mk(metalBoxes, new THREE.MeshStandardMaterial({ color: 0x5d6d79, roughness: 0.42, metalness: 0.78 }));
   mk(crateBoxes, crateMat);
   mk(hazardBoxes, new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.68, metalness: 0.2, color: 0xffffff }));
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x9a5a34, roughness: 0.72, metalness: 0.45 });
+  const barrelMesh = new THREE.Mesh(mergeGeoms(barrelGeoms), barrelMat);
+  barrelMesh.castShadow = true; barrelMesh.receiveShadow = true;
+  scene.add(barrelMesh); meshes.push(barrelMesh);
+
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
   const lamps = mk(glowBoxes, lampMat);
 
@@ -309,7 +348,7 @@ export function buildWorld(scene, renderer) {
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xffeccd, 4.9);
-  sun.position.set(30, 40, 26);
+  sun.position.set(32, 36, 6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(CFG.render.shadowMapSize, CFG.render.shadowMapSize);
   const sc = sun.shadow.camera;

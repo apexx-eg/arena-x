@@ -52,14 +52,14 @@ export const CFG = {
     speedPatrol: 2.1,
     speedChase: 3.5,
     speedStrafe: 2.6,
-    fireInterval: [0.55, 1.05],
+    fireInterval: [0.8, 1.45],
     burst: [2, 4],
-    damage: [7, 12],
-    accuracy: 0.62,        // hit chance at close range
+    damage: [6, 10],
+    accuracy: 0.46,        // hit chance at close range
     accuracyFalloff: 0.030,// per metre
     sightRange: 46,
     fovDot: 0.28,
-    reactTime: [0.28, 0.55],
+    reactTime: [0.35, 0.7],
     coverHealth: 34,
     spread: 0.9,
     scorePerKill: 100,
