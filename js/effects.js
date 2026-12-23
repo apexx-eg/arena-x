@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { flashTexture, puffTexture } from './textures.js?v=4';
+import { flashTexture, puffTexture } from './textures.js';
 
 export class Effects {
   constructor(scene) {
