@@ -40,7 +40,7 @@ export class Input {
   _bindMouse() {
     this.canvas.addEventListener('mousedown', (e) => {
       if (this.touchMode) return;
-      if (!this.locked) { this.requestLock(); return; }
+      if (!this.locked) this.requestLock();
       if (e.button === 0) this.fireHeld = true;
     });
     addEventListener('mouseup', (e) => {
@@ -52,9 +52,15 @@ export class Input {
       if (this.onLockChange) this.onLockChange(this.locked);
     });
     addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
-      this.lookX += e.movementX;
-      this.lookY += e.movementY;
+      // with pointer lock the cursor is captured; without it we still follow
+      // movement while the pointer is over the game
+      if (this.locked) {
+        this.lookX += e.movementX;
+        this.lookY += e.movementY;
+      } else if (this.enabled && e.target === this.canvas) {
+        this.lookX += e.movementX;
+        this.lookY += e.movementY;
+      }
     });
   }
 
