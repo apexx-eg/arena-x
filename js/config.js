@@ -1,19 +1,13 @@
-// Tunables for the whole game. Phase 2/3 will add weapons, maps and modes here.
+// ---------------------------------------------------------------------------
+// Global tunables. Weapons and maps live in weapons.js / maps.js.
+// ---------------------------------------------------------------------------
 export const CFG = {
-  match: {
-    duration: 180,        // seconds
-    killTarget: 20,
-    startingBots: 3,
-    maxBots: 6,
-    botsPerWave: 1,
-  },
-
   player: {
     height: 1.78,
     eye: 1.62,
     radius: 0.40,
-    walk: 5.6,
-    sprint: 8.4,
+    walk: 5.7,
+    sprint: 8.6,
     accelGround: 62,
     accelAir: 16,
     friction: 11,
@@ -21,58 +15,58 @@ export const CFG = {
     gravity: 21,
     stepHeight: 0.52,
     maxHealth: 100,
-    regenDelay: 7,
-    regenRate: 7,
-    sprintDelay: 0.35,
-  },
-
-  weapon: {
-    id: 'ar9',
-    name: 'AR-9',
-    rpm: 640,
-    magSize: 30,
-    reserve: 240,
-    damage: 24,
-    headMult: 2.1,
-    range: 120,
-    spreadBase: 0.008,
-    spreadMove: 0.020,
-    spreadAir: 0.055,
-    spreadPerShot: 0.0055,
-    spreadMax: 0.062,
-    spreadRecover: 0.075,
-    recoilKick: 0.016,
-    recoilPitch: 0.011,
-    reloadTime: 1.85,
-    aimAssistTouch: 0.9,   // metres of magnetism on touch only
-  },
-
-  bots: {
-    health: 100,
-    speedPatrol: 2.1,
-    speedChase: 3.5,
-    speedStrafe: 2.6,
-    fireInterval: [0.8, 1.45],
-    burst: [2, 4],
-    damage: [6, 10],
-    accuracy: 0.46,        // hit chance at close range
-    accuracyFalloff: 0.030,// per metre
-    sightRange: 46,
-    fovDot: 0.28,
-    reactTime: [0.35, 0.7],
-    coverHealth: 34,
-    spread: 0.9,
-    scorePerKill: 100,
-    headBonus: 50,
+    regenDelay: 6.5,
+    regenRate: 8,
   },
 
   render: {
     fov: 78,
     fovSprint: 84,
-    near: 0.08,
-    far: 220,
-    maxPixelRatio: 1.7,
-    minPixelRatio: 1.0,
+    fovScope: 30,
+    near: 0.06,
+    far: 260,
     shadowMapSize: 1024,
+  },
+
+  quality: {
+    low:  { pixelRatio: 1.0, shadows: false, shadowSize: 512,  aa: false, env: false, particles: 0.5 },
+    mid:  { pixelRatio: 1.3, shadows: true,  shadowSize: 1024, aa: false, env: true,  particles: 0.8 },
+    high: { pixelRatio: 1.8, shadows: true,  shadowSize: 2048, aa: true,  env: true,  particles: 1.0 },
+  },
+
+  // difficulty presets for the bots
+  difficulty: {
+    easy:   { accuracy: 0.26, accuracyFalloff: 0.026, react: [0.55, 1.0], fireInterval: [1.05, 1.8],  damage: [5, 8],   speed: 0.92, flankChance: 0.25, hearing: 0.6 },
+    normal: { accuracy: 0.42, accuracyFalloff: 0.030, react: [0.32, 0.62], fireInterval: [0.75, 1.35], damage: [7, 11],  speed: 1.0,  flankChance: 0.55, hearing: 1.0 },
+    hard:   { accuracy: 0.60, accuracyFalloff: 0.032, react: [0.16, 0.34], fireInterval: [0.5, 0.95],  damage: [9, 14],  speed: 1.1,  flankChance: 0.8,  hearing: 1.35 },
+  },
+
+  bots: {
+    health: 100,
+    speedPatrol: 2.2,
+    speedChase: 3.7,
+    speedStrafe: 2.9,
+    speedSprint: 4.6,
+    burst: [2, 4],
+    sightRange: 48,
+    fovDot: 0.20,
+    coverHealth: 55,
+    scorePerKill: 100,
+    headBonus: 50,
+    hearingRange: 52,
+  },
+
+  economy: {
+    coinsPerKill: 12,
+    coinsPerHeadshot: 5,
+    coinsRoundWin: 120,
+    coinsRoundLoss: 35,
+    startingCoins: 250,
+  },
+
+  modes: {
+    survival: { name: 'صمود', bots: 4, maxBots: 8, duration: 210, killTarget: 25, waves: true },
+    duel:     { name: 'مبارزة ١ ضد ١', bots: 1, maxBots: 1, duration: 0, killTarget: 10, waves: false },
+    team:     { name: 'فريق ٣ ضد ٣', bots: 5, maxBots: 5, duration: 240, killTarget: 25, waves: false, teamSize: 3 },
   },
 };
