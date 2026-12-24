@@ -173,8 +173,25 @@ function nearSpawn(minDist = 10) {
 function el(id) { return document.getElementById(id); }
 
 // ---------------------------------------------------------------- match flow
+async function goLandscape() {
+  if (!input.touchMode) return;
+  try {
+    const stage = document.getElementById('stage');
+    if (stage && stage.requestFullscreen && !document.fullscreenElement) {
+      await stage.requestFullscreen({ navigationUI: 'hide' });
+    }
+  } catch (e) { /* fullscreen refused: the layout still works */ }
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch (e) { /* iOS and some browsers do not allow the lock */ }
+  [0, 120, 350, 800, 1500].forEach((ms) => setTimeout(resize, ms));
+}
+
 function startGame() {
   sfx.init();
+  goLandscape();
   const mode = Save.data.mode || 'survival';
   const modeCfg = CFG.modes[mode] || CFG.modes.survival;
   state.gameMode = mode;
@@ -342,6 +359,8 @@ function resumeGame() {
 }
 
 function toMenu() {
+  const hint = el('rotateHint');
+  if (hint) hint.classList.remove('on');
   state.mode = 'menu';
   state.running = false;
   input.releaseLock();
@@ -459,6 +478,11 @@ function loop(now) {
     const cross = el('cross');
     if (cross) cross.style.transform = `translate(-50%,-50%) scale(${(1 + player.spread * 5.5).toFixed(2)})`;
     if (player.alive) checkWin();
+    const hint = el('rotateHint');
+    if (hint) {
+      const vs = viewSize();
+      hint.classList.toggle('on', input.touchMode && vs.h > vs.w && state.mode === 'playing');
+    }
   } else if (state.mode === 'menu') {
     menu.update(dt);
     fx.update(dt);
