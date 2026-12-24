@@ -114,10 +114,17 @@ function applyQuality() {
 
 // ---------------------------------------------------------------- sizing
 function viewSize() {
+  // the game surface is #stage: phone width even on a desktop window
+  const stage = document.getElementById('stage');
+  if (stage) {
+    const r = stage.getBoundingClientRect();
+    return { w: Math.max(1, Math.round(r.width)), h: Math.max(1, Math.round(r.height)) };
+  }
   const vv = window.visualViewport;
-  const w = Math.max(1, Math.round(vv ? vv.width : innerWidth));
-  const h = Math.max(1, Math.round(vv ? vv.height : innerHeight));
-  return { w, h };
+  return {
+    w: Math.max(1, Math.round(vv ? vv.width : innerWidth)),
+    h: Math.max(1, Math.round(vv ? vv.height : innerHeight)),
+  };
 }
 
 function resize() {
