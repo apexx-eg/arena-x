@@ -29,7 +29,13 @@
     color:var(--txt);overscroll-behavior:none;touch-action:none;
     font-family:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;
     user-select:none;-webkit-user-select:none;-webkit-text-size-adjust:100%}
-  #gl{position:fixed;top:0;left:0;display:block;width:100vw;height:100vh;width:100dvw;height:100dvh;margin:0;padding:0;touch-action:none}
+  /* the game always presents itself at phone width, centred, whatever the screen */
+  body{background:radial-gradient(ellipse at 50% 40%,#10161f,#04070a 70%)}
+  #stage{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);
+    width:100%;max-width:var(--phone-w,470px);height:100%;overflow:hidden;background:#070b10;
+    box-shadow:0 0 60px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.05)}
+  #stage > *{position:absolute}
+  #gl{top:0;left:0;display:block;width:100%;height:100%;margin:0;padding:0;touch-action:none}
 
   /* ---------------- HUD ---------------- */
   #hud{position:fixed;inset:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .4s ease;
@@ -169,7 +175,7 @@
   .menuTop{position:absolute;top:calc(18px + var(--safe-t));left:0;right:0;display:flex;flex-direction:column;
     align-items:center;gap:2px;pointer-events:none}
   .menuTop .tag{font-size:10px;color:var(--dim);letter-spacing:2px}
-  .menuSheet{width:100%;max-width:560px;background:linear-gradient(180deg,rgba(10,16,22,.55),rgba(6,10,15,.92) 34%);
+  .menuSheet{width:100%;max-width:100%;background:linear-gradient(180deg,rgba(10,16,22,.55),rgba(6,10,15,.92) 34%);
     border-top:1px solid rgba(255,255,255,.08);border-radius:22px 22px 0 0;padding:14px 16px calc(16px + var(--safe-b));
     display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
     max-height:74vh;overflow-y:auto;overscroll-behavior:contain}
@@ -260,6 +266,7 @@
 </style>
 </head>
 <body>
+<div id="stage">
 <canvas id="gl"></canvas>
 
 <div id="vign"></div>
@@ -411,6 +418,7 @@
   <button class="cta ghost" id="btnMenu">الرئيسية</button>
 </div>
 
+</div>
 <div id="loading"><div class="spin"></div><span>بنجهّز الساحة…</span></div>
 
 <script type="importmap">
