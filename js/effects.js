@@ -44,14 +44,15 @@ export class Effects {
       this.puffs.push({ sprite: s, life: 0, max: 0.5, vel: new THREE.Vector3() });
     }
 
-    // ---------- spawn beams ----------
+    // ---------- spawn markers: a ring on the floor, never a pillar ----------
     this.beams = [];
-    const beamGeo = new THREE.CylinderGeometry(0.55, 0.55, 7, 10, 1, true);
+    const beamGeo = new THREE.RingGeometry(0.55, 0.95, 24);
     for (let i = 0; i < 4; i++) {
       const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({
-        color: 0xff7a24, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+        color: 0xff9a3c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
         depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       }));
+      m.rotation.x = -Math.PI / 2;
       m.visible = false;
       scene.add(m);
       this.beams.push({ mesh: m, life: 0 });
@@ -106,10 +107,11 @@ export class Effects {
 
   spawnBeam(pos) {
     const b = this.beams.find(x => x.life <= 0) || this.beams[0];
-    b.mesh.position.set(pos.x, pos.y + 3.2, pos.z);
+    b.mesh.position.set(pos.x, pos.y + 0.06, pos.z);
+    b.mesh.scale.setScalar(1);
     b.mesh.visible = true;
-    b.mesh.material.opacity = 0.85;
-    b.life = 0.55;
+    b.mesh.material.opacity = 0.8;
+    b.life = 0.5;
   }
 
   update(dt) {
@@ -141,8 +143,10 @@ export class Effects {
     for (const b of this.beams) {
       if (b.life > 0) {
         b.life -= dt;
-        b.mesh.material.opacity = Math.max(0, b.life / 0.55) * 0.85;
-        b.mesh.scale.x = b.mesh.scale.z = 1 + (1 - b.life / 0.55) * 0.8;
+        const k = Math.max(0, b.life / 0.5);
+        b.mesh.material.opacity = k * 0.8;
+        const sc = 1 + (1 - k) * 1.6;
+        b.mesh.scale.set(sc, sc, sc);
         if (b.life <= 0) b.mesh.visible = false;
       }
     }
