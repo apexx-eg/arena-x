@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 import { buildWorld } from './world.js';
 import { MAPS, mapById } from './maps.js';
-import { Effects } from './effects.js';
+import { Effects } from './effects.js?v=13';
 import { Sfx } from './audio.js';
 import { Bots } from './bots.js';
 import { Player } from './player.js';
